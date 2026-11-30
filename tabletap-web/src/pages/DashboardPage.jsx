@@ -1,11 +1,17 @@
 import React from 'react'
 import { useEffect, useState } from 'react'
 import client from '../api/client'
+import { Link } from 'react-router-dom'
 
 const dashboardCopy = {
   DINER: { eyebrow: 'Your TableTap', title: 'A seat is waiting.' },
   STAFF: { eyebrow: 'Service overview', title: 'Your shift starts here.' },
   OWNER: { eyebrow: 'Restaurant overview', title: 'Your floor, at a glance.' },
+}
+const dashboardActions = {
+  DINER: [{ label: 'Reserve a table', path: '/reserve' }, { label: 'View my reservations', path: '/reservations' }],
+  STAFF: [{ label: "Today's reservations", path: '/today' }],
+  OWNER: [{ label: "Today's reservations", path: '/today' }, { label: 'Reservation reports', path: '/reports' }, { label: 'Manage tables', path: '/tables' }, { label: 'Edit floor plan', path: '/floor-plan' }],
 }
 
 export default function DashboardPage({ role }) {
@@ -37,7 +43,7 @@ export default function DashboardPage({ role }) {
         <div className="section-heading"><div><span className="eyebrow">At your fingertips</span><h2>What you can do</h2></div><span className="role-pill">{role}</span></div>
         {error && <p className="form-alert" role="alert">{error}</p>}
         {!dashboard && !error && <p className="muted">Loading your dashboard…</p>}
-        {dashboard && <div className="feature-grid">{dashboard.features.map((feature, index) => <article className="feature-card" key={feature}><span className="feature-number">0{index + 1}</span><h3>{feature}</h3><span className="feature-arrow" aria-hidden="true">↗</span></article>)}</div>}
+        {dashboard && <><div className="metric-grid">{Object.entries(dashboard.metrics || {}).map(([key, value]) => <article className="metric-card" key={key}><strong>{value}</strong><span>{key.replace(/([A-Z])/g, ' $1')}</span></article>)}</div><div className="dashboard-actions">{dashboardActions[role].map((action) => <Link className="button button-secondary" key={action.path} to={action.path}>{action.label}</Link>)}</div></>}
       </section>
     </main>
   )

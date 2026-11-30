@@ -11,7 +11,9 @@ import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 import DashboardPage from './pages/DashboardPage'
 import UnauthorizedPage from './pages/UnauthorizedPage'
-import PlaceholderPage from './pages/PlaceholderPage'
+import { ReservePage, ReservationsPage, TodayPage } from './pages/ReservationPages'
+import { FloorPlanPage, TablesPage } from './pages/ManagementPages'
+import ReportsPage from './pages/ReportsPage'
 import './styles.css'
 
 function HomeRedirect() {
@@ -22,6 +24,11 @@ function HomeRedirect() {
 
 function AppLayout() {
   return <><Navbar /><Outlet /></>
+}
+
+function StaffOrOwner({ children }) {
+  const { user } = useAuth()
+  return user && ['STAFF', 'OWNER'].includes(user.role) ? children : <Navigate to="/unauthorized" replace />
 }
 
 function AppRoutes() {
@@ -36,13 +43,9 @@ function AppRoutes() {
         <Route element={<AppLayout />}>
           <Route path="/unauthorized" element={<UnauthorizedPage />} />
           <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/reserve" element={<PlaceholderPage />} />
-          <Route path="/reservations" element={<PlaceholderPage />} />
-          <Route path="/today" element={<PlaceholderPage />} />
-          <Route path="/table-status" element={<PlaceholderPage />} />
-          <Route path="/floor-plan" element={<PlaceholderPage />} />
-          <Route path="/tables" element={<PlaceholderPage />} />
-          <Route path="/staff-management" element={<PlaceholderPage />} />
+          <Route element={<ProtectedRoute role="DINER" />}><Route path="/reserve" element={<ReservePage />} /><Route path="/reservations" element={<ReservationsPage />} /></Route>
+          <Route path="/today" element={<StaffOrOwner><TodayPage /></StaffOrOwner>} />
+          <Route element={<ProtectedRoute role="OWNER" />}><Route path="/floor-plan" element={<FloorPlanPage />} /><Route path="/tables" element={<TablesPage />} /><Route path="/reports" element={<ReportsPage />} /></Route>
           <Route element={<ProtectedRoute role="DINER" />}><Route path="/diner" element={<DashboardPage role="DINER" />} /></Route>
           <Route element={<ProtectedRoute role="STAFF" />}><Route path="/staff" element={<DashboardPage role="STAFF" />} /></Route>
           <Route element={<ProtectedRoute role="OWNER" />}><Route path="/owner" element={<DashboardPage role="OWNER" />} /></Route>
