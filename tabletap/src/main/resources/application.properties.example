@@ -4,6 +4,13 @@ spring.datasource.username=<database-username>
 spring.datasource.password=<database-password>
 spring.jpa.hibernate.ddl-auto=update
 app.reservation.duration-minutes=90
+app.reservation.reminder-lead-minutes=60
+app.reservation.reminder-poll-ms=60000
+app.resend.api-key=${RESEND_API_KEY:}
+app.resend.from=${RESEND_FROM:TableTap <onboarding@resend.dev>}
+app.payment.deposit-amount=${PAYMENT_DEPOSIT_AMOUNT:500.00}
+app.paymongo.secret-key=${PAYMONGO_SECRET_KEY:}
+app.paymongo.webhook-secret=${PAYMONGO_WEBHOOK_SECRET:}
 
 # Use a random secret of at least 32 characters
 app.jwt.secret=<replace-with-a-random-secret-of-at-least-32-characters>

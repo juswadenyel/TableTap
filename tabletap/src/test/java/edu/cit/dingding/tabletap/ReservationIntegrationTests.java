@@ -56,16 +56,22 @@ class ReservationIntegrationTests {
     }
 
     private String body(LocalDate d, LocalTime t, int size) { return "{\"date\":\"" + d + "\",\"time\":\"" + t + "\",\"partySize\":" + size + ",\"tableId\":\"" + table.getTableId() + "\"}"; }
+    private String updateBody(LocalDate d, LocalTime t, int size) { return "{\"date\":\"" + d + "\",\"time\":\"" + t + "\",\"partySize\":" + size + "}"; }
     private MvcResult book(String token, LocalDate d, LocalTime t, int size) throws Exception { return mvc.perform(post("/api/reservations").header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content(body(d,t,size))).andReturn(); }
 
     @Test void availabilityFiltersCapacityAndOverlappingBookings() throws Exception {
-        mvc.perform(get("/api/availability").header("Authorization", "Bearer " + tokenA).param("date", date.toString()).param("time", "18:00").param("partySize", "5"))
-                .andExpect(status().isOk()).andExpect(content().json("[]"));
+        assertTableAvailability(LocalTime.of(18,0), 5, false);
         assertEquals(201, book(tokenA, date, LocalTime.of(18,0), 4).getResponse().getStatus());
-        mvc.perform(get("/api/availability").header("Authorization", "Bearer " + tokenA).param("date", date.toString()).param("time", "19:00").param("partySize", "2"))
-                .andExpect(status().isOk()).andExpect(content().json("[]"));
-        mvc.perform(get("/api/availability").header("Authorization", "Bearer " + tokenA).param("date", date.toString()).param("time", "19:30").param("partySize", "2"))
-                .andExpect(jsonPath("$[0].tableId").value(table.getTableId().toString()));
+        assertTableAvailability(LocalTime.of(19,0), 2, false);
+        assertTableAvailability(LocalTime.of(19,30), 2, true);
+    }
+
+    private void assertTableAvailability(LocalTime time, int size, boolean expected) throws Exception {
+        var result = mvc.perform(get("/api/availability").header("Authorization", "Bearer " + tokenA)
+                .param("date", date.toString()).param("time", time.toString()).param("partySize", String.valueOf(size)))
+                .andExpect(status().isOk()).andReturn();
+        java.util.List<String> ids = JsonPath.read(result.getResponse().getContentAsString(), "$[*].tableId");
+        assertEquals(expected, ids.contains(table.getTableId().toString()));
     }
 
     @Test void rejectsPastDateAndOverlappingOrTooLargeBooking() throws Exception {
@@ -81,11 +87,37 @@ class ReservationIntegrationTests {
         var created = book(tokenA, date, LocalTime.of(18,0), 2);
         String id = JsonPath.read(created.getResponse().getContentAsString(), "$.reservationId");
         mvc.perform(get("/api/reservations/me").header("Authorization", "Bearer " + tokenA)).andExpect(status().isOk()).andExpect(jsonPath("$[0].reservationId").value(id));
-        mvc.perform(put("/api/reservations/" + id).header("Authorization", "Bearer " + tokenB).contentType(MediaType.APPLICATION_JSON).content(body(date,LocalTime.of(20,0),2))).andExpect(status().isForbidden());
-        mvc.perform(put("/api/reservations/" + id).header("Authorization", "Bearer " + tokenA).contentType(MediaType.APPLICATION_JSON).content(body(date,LocalTime.of(19,0),2))).andExpect(status().isOk());
+        mvc.perform(get("/api/reservations/me").header("Authorization", "Bearer " + tokenB)).andExpect(status().isOk()).andExpect(content().json("[]"));
+        mvc.perform(put("/api/reservations/" + id).header("Authorization", "Bearer " + tokenB).contentType(MediaType.APPLICATION_JSON).content(updateBody(date,LocalTime.of(20,0),2))).andExpect(status().isForbidden());
+        mvc.perform(put("/api/reservations/" + id).header("Authorization", "Bearer " + tokenA).contentType(MediaType.APPLICATION_JSON).content(updateBody(date,LocalTime.of(19,0),2))).andExpect(status().isOk());
         mvc.perform(post("/api/reservations/" + id + "/cancel").header("Authorization", "Bearer " + tokenB)).andExpect(status().isForbidden());
         mvc.perform(post("/api/reservations/" + id + "/cancel").header("Authorization", "Bearer " + tokenA)).andExpect(status().isNoContent());
         assertEquals(201, book(tokenB, date, LocalTime.of(19,0), 2).getResponse().getStatus());
+    }
+
+    @Test void staffTransitionsAreValidatedAndDinerCannotUseOperationsEndpoint() throws Exception {
+        var created = book(tokenA, date, LocalTime.of(18,0), 2);
+        String id = JsonPath.read(created.getResponse().getContentAsString(), "$.reservationId");
+        User staff = userService.createWithRole("Staff", "staff-" + UUID.randomUUID() + "@example.com", "password123", Role.STAFF);
+        String staffToken = tokenService.createToken(staff);
+        mvc.perform(get("/api/reservations").param("date", date.toString()).header("Authorization", "Bearer " + tokenA)).andExpect(status().isForbidden());
+        mvc.perform(patch("/api/reservations/" + id + "/status").header("Authorization", "Bearer " + staffToken).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"COMPLETED\"}")).andExpect(status().isConflict());
+        mvc.perform(patch("/api/reservations/" + id + "/status").header("Authorization", "Bearer " + staffToken).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"SEATED\"}")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SEATED"));
+        mvc.perform(patch("/api/reservations/" + id + "/status").header("Authorization", "Bearer " + staffToken).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"COMPLETED\"}")).andExpect(status().isOk());
+        mvc.perform(patch("/api/reservations/" + id + "/status").header("Authorization", "Bearer " + staffToken).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"NO_SHOW\"}")).andExpect(status().isConflict());
+        mvc.perform(post("/api/tables").header("Authorization", "Bearer " + staffToken).contentType(MediaType.APPLICATION_JSON).content("{}" )).andExpect(status().isForbidden());
+    }
+
+    @Test void ownerCannotDeactivateTableWithFutureBookingButCanAfterCancellation() throws Exception {
+        User owner = userService.createWithRole("Owner", "owner-" + UUID.randomUUID() + "@example.com", "password123", Role.OWNER);
+        String ownerToken = tokenService.createToken(owner);
+        var booking = book(tokenA, date, LocalTime.of(18,0), 2);
+        assertEquals(201, booking.getResponse().getStatus());
+        mvc.perform(delete("/api/tables/" + table.getTableId()).header("Authorization", "Bearer " + ownerToken)).andExpect(status().isConflict());
+        mvc.perform(delete("/api/tables/" + table.getTableId()).header("Authorization", "Bearer " + tokenB)).andExpect(status().isForbidden());
+        String reservationId = JsonPath.read(booking.getResponse().getContentAsString(), "$.reservationId");
+        mvc.perform(post("/api/reservations/" + reservationId + "/cancel").header("Authorization", "Bearer " + tokenA)).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/tables/" + table.getTableId()).header("Authorization", "Bearer " + ownerToken)).andExpect(status().isNoContent());
     }
 
     @Test void onlyOneSimultaneousRequestCanBookTable() throws Exception {

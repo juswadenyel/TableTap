@@ -67,7 +67,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource(@Value("${app.cors.allowed-origin:http://localhost:5173}") String origin) {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(java.util.List.of(origin));
-        configuration.setAllowedMethods(java.util.List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        configuration.setAllowedMethods(java.util.List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(java.util.List.of("Authorization", "Content-Type"));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
@@ -79,7 +79,7 @@ public class SecurityConfig {
         return (request, response, exception) -> {
             response.setStatus(401);
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            response.getWriter().write("{\"message\":\"Unauthorized\"}");
+            response.getWriter().write("{\"message\":\"Unauthorized\",\"errors\":{},\"fieldErrors\":{}}");
         };
     }
 
@@ -88,7 +88,7 @@ public class SecurityConfig {
         return (request, response, exception) -> {
             response.setStatus(403);
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            response.getWriter().write("{\"message\":\"Forbidden\"}");
+            response.getWriter().write("{\"message\":\"Forbidden\",\"errors\":{},\"fieldErrors\":{}}");
         };
     }
 
@@ -115,6 +115,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.GET, "/health").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/payments/webhook").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/forgot-password", "/api/auth/reset-password").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/reset-password/validate").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/dashboard/diner").hasRole("DINER")
@@ -127,6 +128,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/reservations/*/cancel").hasRole("DINER")
                         .requestMatchers(HttpMethod.GET, "/api/reservations").hasAnyRole("STAFF", "OWNER")
                         .requestMatchers(HttpMethod.PATCH, "/api/reservations/*/status").hasAnyRole("STAFF", "OWNER")
+                        .requestMatchers(HttpMethod.GET, "/api/reports/**").hasRole("OWNER")
                         .requestMatchers(HttpMethod.POST, "/api/tables/**", "/api/floor-plans/**").hasRole("OWNER")
                         .requestMatchers(HttpMethod.PUT, "/api/tables/**", "/api/floor-plans/**").hasRole("OWNER")
                         .requestMatchers(HttpMethod.DELETE, "/api/tables/**", "/api/floor-plans/**").hasRole("OWNER")

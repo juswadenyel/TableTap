@@ -2,9 +2,11 @@ package edu.cit.dingding.tabletap.reservation.controller;
 
 import edu.cit.dingding.tabletap.reservation.dto.ReservationRequest;
 import edu.cit.dingding.tabletap.reservation.dto.ReservationResponse;
+import edu.cit.dingding.tabletap.reservation.dto.ReservationUpdateRequest;
 import edu.cit.dingding.tabletap.reservation.model.ReservationStatus;
 import edu.cit.dingding.tabletap.reservation.service.ReservationService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -31,12 +33,12 @@ public class ReservationController {
     @GetMapping("/reservations/me")
     public List<ReservationResponse> mine(@AuthenticationPrincipal Jwt jwt) { return service.mine(UUID.fromString(jwt.getSubject())); }
     @PutMapping("/reservations/{id}")
-    public ReservationResponse modify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody ReservationRequest request) { return service.modify(UUID.fromString(jwt.getSubject()), id, request); }
+    public ReservationResponse modify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody ReservationUpdateRequest request) { return service.modify(UUID.fromString(jwt.getSubject()), id, request); }
     @PostMapping("/reservations/{id}/cancel") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { service.cancel(UUID.fromString(jwt.getSubject()), id); }
     @GetMapping("/reservations")
     public List<ReservationResponse> daily(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) { return service.daily(date); }
     @PatchMapping("/reservations/{id}/status")
-    public ReservationResponse updateStatus(@PathVariable UUID id, @RequestBody StatusRequest request) { return service.updateStatus(id, request.status()); }
-    public record StatusRequest(ReservationStatus status) {}
+    public ReservationResponse updateStatus(@PathVariable UUID id, @Valid @RequestBody StatusRequest request) { return service.updateStatus(id, request.status()); }
+    public record StatusRequest(@NotNull ReservationStatus status) {}
 }

@@ -1,7 +1,7 @@
 package edu.cit.dingding.tabletap.floorplan.controller;
 
 import edu.cit.dingding.tabletap.floorplan.dto.TableRequest;
-import edu.cit.dingding.tabletap.floorplan.model.RestaurantTable;
+import edu.cit.dingding.tabletap.floorplan.dto.TableResponse;
 import edu.cit.dingding.tabletap.floorplan.service.RestaurantTableService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -33,26 +33,26 @@ public class RestaurantTableController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public RestaurantTable create(@Valid @RequestBody TableRequest request) {
-        return restaurantTableService.create(request);
+    public TableResponse create(@Valid @RequestBody TableRequest request) {
+        return TableResponse.from(restaurantTableService.create(request));
     }
 
     @GetMapping
-    public List<RestaurantTable> findActive(@RequestParam(required = false) UUID floorPlanId) {
+    public List<TableResponse> findActive(@RequestParam(required = false) UUID floorPlanId) {
         if (floorPlanId != null) {
-            return restaurantTableService.findByFloorPlan(floorPlanId);
+            return restaurantTableService.findByFloorPlan(floorPlanId).stream().map(TableResponse::from).toList();
         }
-        return restaurantTableService.findAllActive();
+        return restaurantTableService.findAllActive().stream().map(TableResponse::from).toList();
     }
 
     @GetMapping("/{id}")
-    public RestaurantTable findById(@PathVariable UUID id) {
-        return restaurantTableService.findById(id);
+    public TableResponse findById(@PathVariable UUID id) {
+        return TableResponse.from(restaurantTableService.findById(id));
     }
 
     @PutMapping("/{id}")
-    public RestaurantTable update(@PathVariable UUID id, @Valid @RequestBody TableRequest request) {
-        return restaurantTableService.update(id, request);
+    public TableResponse update(@PathVariable UUID id, @Valid @RequestBody TableRequest request) {
+        return TableResponse.from(restaurantTableService.update(id, request));
     }
 
     @DeleteMapping("/{id}")

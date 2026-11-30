@@ -2,6 +2,7 @@ package edu.cit.dingding.tabletap.floorplan.controller;
 
 import edu.cit.dingding.tabletap.floorplan.dto.FloorPlanRequest;
 import edu.cit.dingding.tabletap.floorplan.model.FloorPlan;
+import edu.cit.dingding.tabletap.floorplan.dto.FloorPlanResponse;
 import edu.cit.dingding.tabletap.floorplan.service.FloorPlanService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -30,22 +31,22 @@ public class FloorPlanController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public FloorPlan create(@Valid @RequestBody FloorPlanRequest request) {
-        return floorPlanService.create(request);
+    public FloorPlanResponse create(@Valid @RequestBody FloorPlanRequest request) {
+        return FloorPlanResponse.from(floorPlanService.create(request));
     }
 
     @GetMapping
-    public List<FloorPlan> findAll() {
-        return floorPlanService.findAll();
+    public List<FloorPlanResponse> findAll() {
+        return floorPlanService.findAll().stream().map(FloorPlanResponse::from).toList();
     }
 
     @GetMapping("/{id}")
-    public FloorPlan findById(@PathVariable UUID id) {
-        return floorPlanService.findById(id);
+    public FloorPlanResponse findById(@PathVariable UUID id) {
+        return FloorPlanResponse.from(floorPlanService.findById(id));
     }
 
     @PutMapping("/{id}")
-    public FloorPlan update(@PathVariable UUID id, @Valid @RequestBody FloorPlanRequest request) {
-        return floorPlanService.update(id, request);
+    public FloorPlanResponse update(@PathVariable UUID id, @Valid @RequestBody FloorPlanRequest request) {
+        return FloorPlanResponse.from(floorPlanService.update(id, request));
     }
 }
