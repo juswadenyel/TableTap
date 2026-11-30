@@ -14,7 +14,7 @@
 | Deposit payment and webhook updates | FR-3.1–FR-3.5 | Additional | Partial | Pending payment rows, hosted checkout request, payment URL/status display and signed, idempotent webhook updates are implemented. Mocked tests pass; no live PayMongo test keys or public webhook endpoint were available to verify the external flow. |
 | Table/floor-plan management and staff dashboard | FR-4.1–FR-4.6 | Core | Completed | Owner can create/edit/deactivate tables and persist floor-plan positions. Deactivation is blocked when future active reservations exist. Staff/owner can view daily reservations and staff actions enforce status transitions. |
 | Reservation reports | FR-5.1–FR-5.5 | Additional | Completed | Owner-only date-range report returns total reservations, no-show rate and counts by start hour. |
-| Login and role access | FR-6.1–FR-6.5 | Additional (supporting) | Completed | Increment 1/2 auth flows remain in place and pass regression tests. |
+| Login and role access | FR-6.1–FR-6.5 | Additional (supporting) | Completed | Increment 1/2 auth flows remain in place and pass regression tests. Registration offers Diner by default and invite-code-gated Owner signup; Staff cannot self-register. |
 
 ## API endpoints
 
@@ -31,6 +31,7 @@ Reservation response DTOs omit account and persistence internals. Errors raised 
 | `PATCH /api/reservations/{id}/status` | STAFF or OWNER | `{ status }` | Updated reservation DTO | 400 invalid status; 404 missing; 409 invalid transition; 401/403 |
 | `GET /api/reports/reservations?from=&to=` | OWNER | Inclusive date range | `{ totalBookings, noShowRate, peakHours }` | 400 reversed/invalid range; 401/403 |
 | `POST /api/payments/webhook` | Public; valid PayMongo signature required | Raw PayMongo event body and `Paymongo-Signature` header | 204; duplicate events are idempotent | 400 malformed event; 401 invalid/missing signature |
+| `POST /api/auth/register` | Public | `{ fullName, email, phone, password, accountType?, ownerSignupCode? }`; account type defaults to DINER | 201 auth response and JWT | 400 validation/unsupported account type; 403 missing/invalid owner code; 409 duplicate email |
 | `GET /api/tables?floorPlanId=` | Authenticated | Optional floor-plan ID | Array of table DTOs | 401; 404 for missing floor plan is not applicable to empty result |
 | `GET /api/tables/{id}` | Authenticated | None | Table DTO | 401/404 |
 | `POST /api/tables` | OWNER | `{ floorPlanId, tableNumber, capacity, positionX, positionY }` | 201 table DTO | 400 validation; 401/403/404 |
@@ -83,6 +84,7 @@ Hibernate `ddl-auto=update` remains enabled.
 ## Security and authorization
 
 - JWT subject supplies the diner identity for booking/list/update/cancel. Request bodies cannot select a user. Service ownership checks prevent access to another diner's reservation.
+- Public registration supports diner accounts by default. OWNER registration requires the server-configured `OWNER_SIGNUP_CODE`; clients cannot self-assign STAFF or OWNER by sending an arbitrary role.
 - Availability and diner reservation routes require DINER. Daily operations/status routes require STAFF or OWNER. Table/floor-plan writes and reports require OWNER.
 - PayMongo webhook route is public only so PayMongo can reach it; the handler verifies HMAC-SHA256 over `timestamp + "." + raw body`, checks the mode-specific `te`/`li` signature using constant-time comparison, and rejects stale timestamps.
 - Resend and PayMongo credentials are environment configuration. `application.properties` remains gitignored; new integration settings are documented in `application.properties.example`.
@@ -91,12 +93,13 @@ Hibernate `ddl-auto=update` remains enabled.
 
 | Suite/check | Result |
 |---|---|
-| `./mvnw clean test` in `tabletap/` | Passed: 21 tests, 0 failures, 0 errors |
+| `./mvnw clean test` in `tabletap/` | Passed: 24 tests, 0 failures, 0 errors |
 | Increment 1/2 auth/dashboard regressions | Passed: `AuthAndDashboardTests`, `Increment2Tests`, `TabletapApplicationTests` |
 | Reservation integration | Passed: availability capacity/overlap, booking conflicts, past-date rejection, modification self-exclusion, cancellation release, ownership, future-reservation table deactivation protection, staff transitions and concurrent double-booking (exactly one succeeds) |
 | Reports integration | Passed: totals, no-show rate, peak hour counts, reversed range and role restrictions |
 | Email integration | Passed: mocked Resend failure leaves booking committed and records FAILED |
 | Payment integration | Passed: mocked checkout response; valid signature updates payment; invalid signature rejected; duplicate event is idempotent |
+| Owner signup integration | Passed: valid invite creates OWNER, invalid code is rejected, and STAFF self-registration is rejected |
 | `npm run build` in `tabletap-web/` | Passed: Vite production build |
 
 The tests use the configured in-memory H2 database. No live Supabase, Resend or PayMongo calls were made for verification.
@@ -105,6 +108,7 @@ The tests use the configured in-memory H2 database. No live Supabase, Resend or 
 
 - [ ] Configure a local database, JWT secret, and optional owner/staff seed accounts; start backend and frontend.
 - [ ] Register a diner, log in, and verify diner dashboard count and navbar access.
+- [ ] Configure an owner signup code; verify Owner registration succeeds with it and fails with an incorrect code.
 - [ ] Search availability with different dates/times/party sizes; book a table; verify the reservation appears under My Reservations.
 - [ ] With PayMongo test credentials, follow the checkout URL and verify the signed webhook changes the displayed payment status.
 - [ ] Modify a reservation's date/time/party size; attempt a conflicting time; verify the error and table assignment behavior.

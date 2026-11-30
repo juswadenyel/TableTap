@@ -41,6 +41,7 @@ Optional environment variables:
 |---|---|
 | `APP_SEED_OWNER_EMAIL`, `APP_SEED_OWNER_PASSWORD` | Create an OWNER account at startup when both are set |
 | `APP_SEED_STAFF_EMAIL`, `APP_SEED_STAFF_PASSWORD` | Create a STAFF account at startup when both are set |
+| `OWNER_SIGNUP_CODE` | Enables Owner selection on registration; only users with this code can create an OWNER account |
 | `APP_RESERVATION_DURATION_MINUTES` | Reservation slot length; defaults to 90 |
 | `RESEND_API_KEY`, `RESEND_FROM` | Resend email delivery; configure a verified sender for real delivery |
 | `APP_RESERVATION_REMINDER_LEAD_MINUTES` | Reminder lead time; defaults to 60 minutes |
@@ -53,7 +54,9 @@ For local development, the `dev` Spring profile logs reservation email content w
 
 ## Demo accounts
 
-There are no hard-coded demo credentials. Configure the owner and staff seed variables above with your own local-only email addresses and strong passwords. Diner accounts can be created through `/register`. The seeder skips an account if either value is blank or the email already exists.
+There are no hard-coded demo credentials. Configure the owner and staff seed variables above with your own local-only email addresses and strong passwords. Diner accounts can be created through `/register`.
+
+The registration page also offers **Owner** signup. Set a private `OWNER_SIGNUP_CODE` in the backend process or `app.auth.owner-signup-code` in your ignored local `application.properties`, then restart the backend. Give the code only to intended restaurant owners. Without it, owner signup is disabled; clients cannot self-assign STAFF.
 
 ## Tests and build
 

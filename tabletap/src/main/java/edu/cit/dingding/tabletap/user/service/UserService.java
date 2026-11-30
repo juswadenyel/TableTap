@@ -32,6 +32,10 @@ public class UserService {
         return create(fullName, email, null, rawPassword, role);
     }
 
+    public User createWithRole(String fullName, String email, String phone, String rawPassword, Role role) {
+        return create(fullName, email, phone, rawPassword, role);
+    }
+
     public Optional<User> findByEmail(String email) {
         return userRepository.findByEmail(normalizeEmail(email));
     }

@@ -43,9 +43,10 @@ a { color: inherit; }
 .auth-subtitle { margin: 12px 0 28px; color: var(--muted); font-size: 14px; line-height: 1.6; }
 .form { display: grid; gap: 16px; }
 .form label { display: grid; gap: 7px; color: #3b483f; font-size: 12px; font-weight: 700; }
-.form input { width: 100%; min-height: 45px; border: 1px solid #dedfd6; border-radius: 8px; outline: 0; padding: 0 12px; color: var(--ink); background: var(--paper); font-weight: 400; transition: border-color .15s, box-shadow .15s; }
-.form input:focus { border-color: var(--olive); box-shadow: 0 0 0 3px #526b511c; }
-.form input[aria-invalid='true'] { border-color: #b75545; }
+.form input, .form select { width: 100%; min-height: 45px; border: 1px solid #dedfd6; border-radius: 8px; outline: 0; padding: 0 12px; color: var(--ink); background: var(--paper); font-weight: 400; transition: border-color .15s, box-shadow .15s; }
+.form input:focus, .form select:focus { border-color: var(--olive); box-shadow: 0 0 0 3px #526b511c; }
+.form input[aria-invalid='true'], .form select[aria-invalid='true'] { border-color: #b75545; }
+.owner-signup-note { margin: -6px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .optional { margin-left: 4px; color: #969c92; font-size: 10px; font-weight: 500; }
 .field-error { margin-top: -3px; color: #a9493b; font-size: 11px; font-weight: 500; }
 .form-alert { margin: 0; border: 1px solid #eed4ca; border-radius: 8px; padding: 11px 12px; color: #914634; background: #fff5f0; font-size: 12px; line-height: 1.5; }

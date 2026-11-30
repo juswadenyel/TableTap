@@ -11,7 +11,7 @@ const phonePattern = /^[0-9+ ]{7,15}$/
 export default function RegisterPage() {
   const { register, user, ready } = useAuth()
   const navigate = useNavigate()
-  const [form, setForm] = useState({ fullName: '', email: '', phone: '', password: '', confirmPassword: '' })
+  const [form, setForm] = useState({ fullName: '', email: '', phone: '', password: '', confirmPassword: '', accountType: 'DINER', ownerSignupCode: '' })
   const [errors, setErrors] = useState({})
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -25,6 +25,7 @@ export default function RegisterPage() {
     if (!form.email.trim()) next.email = 'Email is required'
     else if (!emailPattern.test(form.email.trim())) next.email = 'Email must be valid'
     if (form.phone && !phonePattern.test(form.phone)) next.phone = 'Phone must contain 7 to 15 digits, plus signs, or spaces'
+    if (form.accountType === 'OWNER' && !form.ownerSignupCode.trim()) next.ownerSignupCode = 'Owner signup code is required'
     if (!form.password) next.password = 'Password is required'
     else if (form.password.length < 8) next.password = 'Password must be at least 8 characters'
     if (form.confirmPassword !== form.password) next.confirmPassword = 'Passwords do not match'
@@ -41,7 +42,8 @@ export default function RegisterPage() {
     try {
       const account = await register({
         fullName: form.fullName.trim(), email: form.email.trim(),
-        phone: form.phone, password: form.password,
+        phone: form.phone, password: form.password, accountType: form.accountType,
+        ownerSignupCode: form.accountType === 'OWNER' ? form.ownerSignupCode : undefined,
       })
       navigate(dashboardPath(account.role), { replace: true })
     } catch (requestError) {
@@ -64,6 +66,8 @@ export default function RegisterPage() {
       footer={<>Already have an account? <Link to="/login">Sign in</Link></>}>
       <form className="form" onSubmit={handleSubmit} noValidate>
         {message && <p className="form-alert" role="alert">{message}</p>}
+        <label>Account type<select value={form.accountType} onChange={(event) => change('accountType', event.target.value)}><option value="DINER">Diner</option><option value="OWNER">Owner</option></select></label>
+        {form.accountType === 'OWNER' && <><p className="owner-signup-note">Owner registration requires an invite code from the restaurant administrator.</p><label>Owner signup code<input type="password" autoComplete="off" value={form.ownerSignupCode} onChange={(event) => change('ownerSignupCode', event.target.value)} aria-invalid={!!errors.ownerSignupCode} />{errors.ownerSignupCode && <small className="field-error">{errors.ownerSignupCode}</small>}</label></>}
         <label>Full name<input autoComplete="name" value={form.fullName} onChange={(event) => change('fullName', event.target.value)} aria-invalid={!!errors.fullName} />{errors.fullName && <small className="field-error">{errors.fullName}</small>}</label>
         <label>Email address<input type="email" autoComplete="email" value={form.email} onChange={(event) => change('email', event.target.value)} aria-invalid={!!errors.email} />{errors.email && <small className="field-error">{errors.email}</small>}</label>
         <label>Phone <span className="optional">Optional</span><input type="tel" autoComplete="tel" value={form.phone} onChange={(event) => change('phone', event.target.value)} aria-invalid={!!errors.phone} />{errors.phone && <small className="field-error">{errors.phone}</small>}</label>
