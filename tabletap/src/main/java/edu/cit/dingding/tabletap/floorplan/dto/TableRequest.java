@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 import java.util.UUID;
+import edu.cit.dingding.tabletap.floorplan.model.TableShape;
 
 // This request carries the details needed to create or update a table.
 public record TableRequest(
@@ -12,6 +13,7 @@ public record TableRequest(
         @NotBlank String tableNumber,
         @Min(1) int capacity,
         int positionX,
-        int positionY
+        int positionY,
+        TableShape shape
 ) {
 }

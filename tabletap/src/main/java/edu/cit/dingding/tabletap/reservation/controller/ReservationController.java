@@ -25,13 +25,16 @@ public class ReservationController {
 
     @GetMapping("/availability")
     public List<ReservationService.TableOption> availability(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime time, @RequestParam int partySize) {
-        return service.availability(date, time, partySize);
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime time, @RequestParam int partySize,
+            @RequestParam(required = false) UUID restaurantId) {
+        return service.availability(date, time, partySize, restaurantId);
     }
     @PostMapping("/reservations") @ResponseStatus(HttpStatus.CREATED)
     public ReservationResponse create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ReservationRequest request) { return service.create(UUID.fromString(jwt.getSubject()), request); }
     @GetMapping("/reservations/me")
     public List<ReservationResponse> mine(@AuthenticationPrincipal Jwt jwt) { return service.mine(UUID.fromString(jwt.getSubject())); }
+    @PostMapping("/reservations/{id}/payment/retry")
+    public ReservationResponse retryPayment(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.retryDeposit(UUID.fromString(jwt.getSubject()), id); }
     @PutMapping("/reservations/{id}")
     public ReservationResponse modify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody ReservationUpdateRequest request) { return service.modify(UUID.fromString(jwt.getSubject()), id, request); }
     @PostMapping("/reservations/{id}/cancel") @ResponseStatus(HttpStatus.NO_CONTENT)

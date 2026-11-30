@@ -12,8 +12,13 @@ import ResetPasswordPage from './pages/ResetPasswordPage'
 import DashboardPage from './pages/DashboardPage'
 import UnauthorizedPage from './pages/UnauthorizedPage'
 import { ReservePage, ReservationsPage, TodayPage } from './pages/ReservationPages'
-import { FloorPlanPage, TablesPage } from './pages/ManagementPages'
+import { TablesPage } from './pages/ManagementPages'
+import OwnerFloorPlanPage from './pages/OwnerFloorPlanPage'
+import OwnerMenuPage from './pages/OwnerMenuPage'
 import ReportsPage from './pages/ReportsPage'
+import RestaurantApplicationsPage from './pages/RestaurantApplicationsPage'
+import RestaurantsPage from './pages/RestaurantsPage'
+import VerifyEmailPage from './pages/VerifyEmailPage'
 import './styles.css'
 
 function HomeRedirect() {
@@ -37,15 +42,18 @@ function AppRoutes() {
       <Route path="/" element={<HomeRedirect />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<AppLayout />}>
           <Route path="/unauthorized" element={<UnauthorizedPage />} />
           <Route path="/profile" element={<ProfilePage />} />
-          <Route element={<ProtectedRoute role="DINER" />}><Route path="/reserve" element={<ReservePage />} /><Route path="/reservations" element={<ReservationsPage />} /></Route>
+          <Route path="/application-status" element={<RestaurantApplicationsPage />} />
+          <Route element={<ProtectedRoute role="ADMIN" />}><Route path="/admin" element={<RestaurantApplicationsPage admin />} /></Route>
+          <Route element={<ProtectedRoute role="DINER" />}><Route path="/restaurants" element={<RestaurantsPage />} /><Route path="/reserve" element={<ReservePage />} /><Route path="/reservations" element={<ReservationsPage />} /></Route>
           <Route path="/today" element={<StaffOrOwner><TodayPage /></StaffOrOwner>} />
-          <Route element={<ProtectedRoute role="OWNER" />}><Route path="/floor-plan" element={<FloorPlanPage />} /><Route path="/tables" element={<TablesPage />} /><Route path="/reports" element={<ReportsPage />} /></Route>
+          <Route element={<ProtectedRoute role="OWNER" />}><Route path="/floor-plan" element={<OwnerFloorPlanPage />} /><Route path="/tables" element={<TablesPage />} /><Route path="/menu" element={<OwnerMenuPage />} /><Route path="/reports" element={<ReportsPage />} /></Route>
           <Route element={<ProtectedRoute role="DINER" />}><Route path="/diner" element={<DashboardPage role="DINER" />} /></Route>
           <Route element={<ProtectedRoute role="STAFF" />}><Route path="/staff" element={<DashboardPage role="STAFF" />} /></Route>
           <Route element={<ProtectedRoute role="OWNER" />}><Route path="/owner" element={<DashboardPage role="OWNER" />} /></Route>

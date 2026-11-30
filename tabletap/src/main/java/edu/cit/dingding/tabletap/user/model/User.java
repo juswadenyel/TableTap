@@ -42,6 +42,9 @@ public class User {
     @Column(nullable = false)
     private Role role = Role.DINER;
 
+    // Null rows are treated as verified for accounts created before this field existed.
+    private Boolean emailVerified = true;
+
     @Column(nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 }

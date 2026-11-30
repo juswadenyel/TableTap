@@ -24,7 +24,8 @@ public class RestPayMongoGateway implements PayMongoGateway {
         if (secretKey.isBlank()) throw new IllegalStateException("PayMongo secret key is not configured");
         long cents = amount.movePointRight(2).longValueExact();
         Map<String,Object> item = Map.of("name", "TableTap reservation deposit", "amount", cents, "currency", "PHP", "quantity", 1);
-        Map<String,Object> attributes = Map.of("line_items", List.of(item), "payment_method_types", List.of("card", "gcash", "maya"),
+        // GoTyme is available to diners through QR Ph; it is not a separate PayMongo method type.
+        Map<String,Object> attributes = Map.of("line_items", List.of(item), "payment_method_types", List.of("card", "gcash", "qrph"),
                 "success_url", frontendUrl + "/reservations?payment=success", "cancel_url", frontendUrl + "/reservations?payment=cancelled",
                 "reference_number", reference.toString());
         Map<String,Object> body = Map.of("data", Map.of("attributes", attributes));

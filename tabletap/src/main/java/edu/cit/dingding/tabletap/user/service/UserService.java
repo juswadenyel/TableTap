@@ -28,6 +28,14 @@ public class UserService {
         return create(fullName, email, phone, rawPassword, Role.DINER);
     }
 
+    public User registerUnverifiedDiner(String fullName, String email, String phone, String rawPassword) {
+        User user = new User();
+        user.setFullName(fullName.trim()); user.setEmail(normalizeEmail(email)); user.setPhone(phone);
+        user.setPasswordHash(passwordEncoder.encode(rawPassword)); user.setRole(Role.DINER); user.setEmailVerified(false);
+        if (userRepository.findByEmail(user.getEmail()).isPresent()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Email is already registered");
+        return userRepository.save(user);
+    }
+
     public User createWithRole(String fullName, String email, String rawPassword, Role role) {
         return create(fullName, email, null, rawPassword, role);
     }

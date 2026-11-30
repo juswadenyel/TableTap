@@ -102,6 +102,7 @@ class ReservationIntegrationTests {
         String staffToken = tokenService.createToken(staff);
         mvc.perform(get("/api/reservations").param("date", date.toString()).header("Authorization", "Bearer " + tokenA)).andExpect(status().isForbidden());
         mvc.perform(patch("/api/reservations/" + id + "/status").header("Authorization", "Bearer " + staffToken).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"COMPLETED\"}")).andExpect(status().isConflict());
+        mvc.perform(patch("/api/reservations/" + id + "/status").header("Authorization", "Bearer " + staffToken).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"BOOKED\"}")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("BOOKED"));
         mvc.perform(patch("/api/reservations/" + id + "/status").header("Authorization", "Bearer " + staffToken).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"SEATED\"}")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SEATED"));
         mvc.perform(patch("/api/reservations/" + id + "/status").header("Authorization", "Bearer " + staffToken).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"COMPLETED\"}")).andExpect(status().isOk());
         mvc.perform(patch("/api/reservations/" + id + "/status").header("Authorization", "Bearer " + staffToken).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"NO_SHOW\"}")).andExpect(status().isConflict());

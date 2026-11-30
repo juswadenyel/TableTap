@@ -17,6 +17,8 @@ public interface RestaurantTableRepository extends JpaRepository<RestaurantTable
 
     List<RestaurantTable> findByFloorPlanFloorPlanIdAndActiveTrue(UUID floorPlanId);
 
+    List<RestaurantTable> findByFloorPlanRestaurantIdAndActiveTrue(UUID restaurantId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from RestaurantTable t where t.tableId = :id")
     java.util.Optional<RestaurantTable> findByIdForUpdate(@Param("id") UUID id);

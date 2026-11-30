@@ -35,7 +35,10 @@ public class NotificationService {
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void afterReservationCommit(ReservationEvent event) { self.getObject().send(event.reservationId(), event.type()); }
+    public void afterReservationCommit(ReservationEvent event) {
+        try { self.getObject().send(event.reservationId(), event.type()); }
+        catch (Exception exception) { log.error("Could not process reservation notification for {} ({})", event.reservationId(), event.type(), exception); }
+    }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void send(UUID reservationId, NotificationType type) {
@@ -43,8 +46,10 @@ public class NotificationService {
         Reservation reservation = reservations.findById(reservationId).orElse(null); if (reservation == null) return;
         EmailNotification record = new EmailNotification(); record.setReservation(reservation); record.setType(type);
         try {
-            String subject = switch (type) { case CONFIRMATION -> "TableTap reservation confirmation"; case CHANGE_NOTICE -> "Your TableTap reservation changed"; case REMINDER -> "Your TableTap reservation is coming up"; };
-            String body = "<p>Hello " + escape(reservation.getUser().getFullName()) + ",</p><p>Your reservation for " + reservation.getReservationDate() + " at " + reservation.getStartTime() + " at table " + escape(reservation.getTable().getTableNumber()) + " is " + reservation.getStatus().name().toLowerCase() + ".</p>";
+            boolean pendingAcceptance = reservation.getStatus() == edu.cit.dingding.tabletap.reservation.model.ReservationStatus.BOOKED && Boolean.FALSE.equals(reservation.getOwnerAccepted());
+            String subject = type == NotificationType.CONFIRMATION && pendingAcceptance ? "TableTap reservation request received" : switch (type) { case CONFIRMATION -> "TableTap reservation confirmation"; case CHANGE_NOTICE -> "Your TableTap reservation changed"; case REMINDER -> "Your TableTap reservation is coming up"; };
+            String statusMessage = pendingAcceptance ? "is waiting for the restaurant to accept your request" : "is " + reservation.getStatus().name().toLowerCase().replace('_', ' ');
+            String body = "<p>Hello " + escape(reservation.getUser().getFullName()) + ",</p><p>Your reservation for " + reservation.getReservationDate() + " at " + reservation.getStartTime() + " at table " + escape(reservation.getTable().getTableNumber()) + " " + statusMessage + ".</p>";
             if (apiKey.isBlank()) {
                 if (environment.acceptsProfiles(org.springframework.core.env.Profiles.of("dev"))) {
                     log.info("Development reservation email to {}: {} — {}", reservation.getUser().getEmail(), subject, body);

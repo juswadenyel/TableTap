@@ -19,6 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.UUID;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 // This controller provides the API for managing restaurant tables.
 @RestController
@@ -33,8 +35,8 @@ public class RestaurantTableController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public TableResponse create(@Valid @RequestBody TableRequest request) {
-        return TableResponse.from(restaurantTableService.create(request));
+    public TableResponse create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody TableRequest request) {
+        return TableResponse.from(restaurantTableService.create(request, UUID.fromString(jwt.getSubject())));
     }
 
     @GetMapping
@@ -51,13 +53,21 @@ public class RestaurantTableController {
     }
 
     @PutMapping("/{id}")
-    public TableResponse update(@PathVariable UUID id, @Valid @RequestBody TableRequest request) {
-        return TableResponse.from(restaurantTableService.update(id, request));
+    public TableResponse update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody TableRequest request) {
+        return TableResponse.from(restaurantTableService.update(id, request, UUID.fromString(jwt.getSubject())));
+    }
+
+    @PutMapping("/positions")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void updatePositions(@AuthenticationPrincipal Jwt jwt, @RequestBody PositionsRequest request) {
+        restaurantTableService.updatePositions(request.positions(), UUID.fromString(jwt.getSubject()));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deactivate(@PathVariable UUID id) {
-        restaurantTableService.deactivate(id);
+    public ResponseEntity<Void> deactivate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        restaurantTableService.deactivate(id, UUID.fromString(jwt.getSubject()));
         return ResponseEntity.noContent().build();
     }
+
+    public record PositionsRequest(List<RestaurantTableService.TablePosition> positions) {}
 }

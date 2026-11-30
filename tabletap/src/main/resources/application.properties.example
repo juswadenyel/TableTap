@@ -9,17 +9,21 @@ app.reservation.reminder-poll-ms=60000
 app.resend.api-key=${RESEND_API_KEY:}
 app.resend.from=${RESEND_FROM:TableTap <onboarding@resend.dev>}
 app.payment.deposit-amount=${PAYMENT_DEPOSIT_AMOUNT:500.00}
+app.payment.enabled=${PAYMENT_ENABLED:false}
 app.paymongo.secret-key=${PAYMONGO_SECRET_KEY:}
 app.paymongo.webhook-secret=${PAYMONGO_WEBHOOK_SECRET:}
 
 # Use a random secret of at least 32 characters
 app.jwt.secret=<replace-with-a-random-secret-of-at-least-32-characters>
 app.jwt.expiration-minutes=60
-app.auth.owner-signup-code=${OWNER_SIGNUP_CODE:}
+# Create an administrator account to review restaurant owner applications.
+app.seed.admin-email=${ADMIN_EMAIL:}
+app.seed.admin-password=${ADMIN_PASSWORD:}
 app.cors.allowed-origin=http://localhost:5173
 
 # Password reset links and Gmail SMTP delivery. Use a Google App Password as SMTP_PASSWORD.
 app.frontend-url=http://localhost:5173
+app.email-verification.expiration-hours=24
 app.reset-token.expiration-minutes=15
 spring.mail.host=${SMTP_HOST:smtp.gmail.com}
 spring.mail.port=587

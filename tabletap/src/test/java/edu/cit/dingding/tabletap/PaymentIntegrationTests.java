@@ -31,7 +31,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties = {"app.paymongo.secret-key=test-paymongo-key", "app.paymongo.webhook-secret=test-webhook-secret", "app.resend.api-key="})
+@SpringBootTest(properties = {"app.payment.enabled=true", "app.paymongo.secret-key=test-paymongo-key", "app.paymongo.webhook-secret=test-webhook-secret", "app.resend.api-key="})
 @AutoConfigureMockMvc
 class PaymentIntegrationTests {
     @Autowired private MockMvc mvc;

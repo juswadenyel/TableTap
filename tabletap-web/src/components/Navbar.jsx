@@ -3,9 +3,10 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 
 const linksByRole = {
-  DINER: [{ label: 'Reserve a Table', path: '/reserve' }, { label: 'My Reservations', path: '/reservations' }, { label: 'Profile', path: '/profile' }],
+  DINER: [{ label: 'Restaurants', path: '/restaurants' }, { label: 'Reserve a Table', path: '/reserve' }, { label: 'My Reservations', path: '/reservations' }, { label: 'Profile', path: '/profile' }],
   STAFF: [{ label: "Today's Reservations", path: '/today' }, { label: 'Profile', path: '/profile' }],
-  OWNER: [{ label: "Today's Reservations", path: '/today' }, { label: 'Reports', path: '/reports' }, { label: 'Floor Plan', path: '/floor-plan' }, { label: 'Tables', path: '/tables' }, { label: 'Profile', path: '/profile' }],
+  OWNER: [{ label: "Today's Reservations", path: '/today' }, { label: 'Menu', path: '/menu' }, { label: 'Reports', path: '/reports' }, { label: 'Floor Plan', path: '/floor-plan' }, { label: 'Tables', path: '/tables' }, { label: 'Profile', path: '/profile' }],
+  ADMIN: [{ label: 'Restaurant applications', path: '/admin' }, { label: 'Profile', path: '/profile' }],
 }
 
 export default function Navbar() {

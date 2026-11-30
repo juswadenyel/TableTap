@@ -8,6 +8,7 @@ import edu.cit.dingding.tabletap.auth.dto.ResetPasswordRequest;
 import edu.cit.dingding.tabletap.auth.dto.GenericMessageResponse;
 import edu.cit.dingding.tabletap.auth.service.AuthService;
 import edu.cit.dingding.tabletap.auth.service.PasswordResetService;
+import edu.cit.dingding.tabletap.auth.service.EmailVerificationService;
 import edu.cit.dingding.tabletap.auth.service.TokenBlocklist;
 import edu.cit.dingding.tabletap.user.dto.UserResponse;
 import edu.cit.dingding.tabletap.user.service.UserService;
@@ -36,19 +37,35 @@ public class AuthController {
     private final UserService userService;
     private final TokenBlocklist tokenBlocklist;
     private final PasswordResetService passwordResetService;
+    private final EmailVerificationService emailVerificationService;
 
-    public AuthController(AuthService authService, UserService userService, TokenBlocklist tokenBlocklist, PasswordResetService passwordResetService) {
+    public AuthController(AuthService authService, UserService userService, TokenBlocklist tokenBlocklist, PasswordResetService passwordResetService, EmailVerificationService emailVerificationService) {
         this.authService = authService;
         this.userService = userService;
         this.tokenBlocklist = tokenBlocklist;
         this.passwordResetService = passwordResetService;
+        this.emailVerificationService = emailVerificationService;
     }
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public AuthResponse register(@Valid @RequestBody RegisterRequest request) {
+    public GenericMessageResponse register(@Valid @RequestBody RegisterRequest request) {
         return authService.register(request);
     }
+
+    @GetMapping("/verify-email")
+    public GenericMessageResponse verifyEmail(@RequestParam String token) {
+        emailVerificationService.verify(token);
+        return new GenericMessageResponse("Your email is verified. You can now sign in.");
+    }
+
+    @PostMapping("/resend-verification")
+    public GenericMessageResponse resendVerification(@Valid @RequestBody EmailRequest request) {
+        emailVerificationService.resend(request.email());
+        return new GenericMessageResponse(EmailVerificationService.GENERIC_MESSAGE);
+    }
+
+    public record EmailRequest(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Email String email) {}
 
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest request) {

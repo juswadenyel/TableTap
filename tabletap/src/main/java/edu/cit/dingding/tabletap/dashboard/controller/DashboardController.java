@@ -45,10 +45,11 @@ public class DashboardController {
             case DINER -> List.of("Browse restaurants", "Manage reservations", "View dining history");
             case STAFF -> List.of("Manage reservations", "View floor plan", "Update table status");
             case OWNER -> List.of("Manage floor plans", "Manage tables", "View restaurant operations");
+            case ADMIN -> List.of("Review restaurant applications", "Approve restaurant owners");
         };
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Manila"));
         Map<String, Long> metrics = switch (role) {
-            case DINER -> Map.of("upcomingReservations", reservations.countUpcomingForDiner(user.getUserId(), ReservationStatus.BOOKED, today, LocalTime.now()));
+            case DINER -> Map.of("upcomingReservations", reservations.countUpcomingForDiner(user.getUserId(), ReservationStatus.BOOKED, today, LocalTime.now(java.time.ZoneId.of("Asia/Manila"))));
             case STAFF -> Map.of("todayReservations", reservations.countByReservationDateAndStatusIn(today, List.of(ReservationStatus.BOOKED, ReservationStatus.SEATED)),
                     "todayCovers", reservations.findByReservationDateAndStatusIn(today, List.of(ReservationStatus.BOOKED, ReservationStatus.SEATED)).stream().mapToLong(r -> r.getPartySize()).sum());
             case OWNER -> {
@@ -58,6 +59,7 @@ public class DashboardController {
                 yield Map.of("activeTables", active, "todayReservations", (long) todays.size(),
                         "tableUtilizationPercent", active == 0 ? 0L : inUse * 100 / active);
             }
+            case ADMIN -> Map.of("pendingApplications", 0L);
         };
         return new DashboardResponse(role.name(), "Welcome, " + user.getFullName(), user.getFullName(), features, metrics);
     }

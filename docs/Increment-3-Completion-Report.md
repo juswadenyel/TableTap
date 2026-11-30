@@ -4,6 +4,8 @@
 **Increment:** Core System Features Implementation  
 **SRS basis:** The full SRS text and diagram details supplied in the project request (SRS v1.0, Nov. 5, 2026). `docs/SRS.pdf` was not present in the repository.
 
+**Scope update (Dec. 1, 2026):** Per the project owner's direction, TableTap now includes multi-restaurant applications/approval and restaurant discovery. These capabilities extend the supplied SRS scope and are listed as a scope addition rather than assigned SRS IDs that the source SRS does not define.
+
 ## Functional requirements
 
 | Feature | SRS functional requirement IDs | Priority | Status | Notes |
@@ -14,7 +16,10 @@
 | Deposit payment and webhook updates | FR-3.1–FR-3.5 | Additional | Partial | Pending payment rows, hosted checkout request, payment URL/status display and signed, idempotent webhook updates are implemented. Mocked tests pass; no live PayMongo test keys or public webhook endpoint were available to verify the external flow. |
 | Table/floor-plan management and staff dashboard | FR-4.1–FR-4.6 | Core | Completed | Owner can create/edit/deactivate tables and persist floor-plan positions. Deactivation is blocked when future active reservations exist. Staff/owner can view daily reservations and staff actions enforce status transitions. |
 | Reservation reports | FR-5.1–FR-5.5 | Additional | Completed | Owner-only date-range report returns total reservations, no-show rate and counts by start hour. |
-| Login and role access | FR-6.1–FR-6.5 | Additional (supporting) | Completed | Increment 1/2 auth flows remain in place and pass regression tests. Registration offers Diner by default and invite-code-gated Owner signup; Staff cannot self-register. |
+| Login and role access | FR-6.1–FR-6.5 | Additional (supporting) | Completed | Public signup creates unverified diner accounts. Login is blocked until the single-use email link is redeemed; existing accounts remain compatible. Staff cannot self-register. |
+| Email verification | Scope addition (no SRS FR ID) | Supporting security feature | Implemented | Verification tokens are random, hashed in the database, expire after 24 hours, and are single-use. SMTP sends links; users may request a rate-limited resend. |
+| Restaurant owner application and admin approval | Scope addition (no SRS FR ID) | Core platform workflow | Implemented | Owner signup stores a pending application; it appears for ADMIN review only after the applicant verifies their email. Approval creates a restaurant record and changes the account to OWNER. ADMIN accounts are configured via `APP_SEED_ADMIN_EMAIL` and `APP_SEED_ADMIN_PASSWORD`. |
+| Restaurant discovery, menu and floor plan visibility | Scope addition (no SRS FR ID) | Core platform workflow | Implemented | Owners edit restaurant details, menu item names/descriptions/prices and uploaded or linked images. Tables can be dragged between floor-plan cells; dropping on another table swaps positions transactionally. Diners see restaurant details, menu photos/prices, and a visual floor-plan grid. |
 
 ## API endpoints
 
@@ -31,7 +36,18 @@ Reservation response DTOs omit account and persistence internals. Errors raised 
 | `PATCH /api/reservations/{id}/status` | STAFF or OWNER | `{ status }` | Updated reservation DTO | 400 invalid status; 404 missing; 409 invalid transition; 401/403 |
 | `GET /api/reports/reservations?from=&to=` | OWNER | Inclusive date range | `{ totalBookings, noShowRate, peakHours }` | 400 reversed/invalid range; 401/403 |
 | `POST /api/payments/webhook` | Public; valid PayMongo signature required | Raw PayMongo event body and `Paymongo-Signature` header | 204; duplicate events are idempotent | 400 malformed event; 401 invalid/missing signature |
-| `POST /api/auth/register` | Public | `{ fullName, email, phone, password, accountType?, ownerSignupCode? }`; account type defaults to DINER | 201 auth response and JWT | 400 validation/unsupported account type; 403 missing/invalid owner code; 409 duplicate email |
+| `POST /api/auth/register` | Public | `{ fullName, email, phone, password, accountType?, restaurantName?, restaurantAddress?, restaurantDescription? }` | 201 message asking user to verify; owner details create an application | 400 invalid account/owner details; 409 duplicate email |
+| `GET /api/auth/verify-email?token=` | Public | Verification token from the email link | Confirmation message; activates account | 400 invalid, expired or used token |
+| `POST /api/auth/resend-verification` | Public | `{ email }` | Generic message to avoid account enumeration | 400 invalid email |
+| `POST /api/restaurant-applications` | DINER | `{ restaurantName, address, description? }` | Application view with PENDING status | 400 invalid request; 401/403; 409 existing pending application |
+| `GET /api/restaurant-applications/me` | Authenticated | None | Current account's application views | 401 |
+| `GET /api/admin/restaurant-applications` | ADMIN | None | Pending application views without account secrets | 401/403 |
+| `PATCH /api/admin/restaurant-applications/{id}` | ADMIN | `{ approve, note? }` | Reviewed application; approval creates restaurant and OWNER role | 401/403; 404; 409 already reviewed |
+| `GET /api/restaurants` | Public | None | Approved restaurant profiles | None |
+| `GET /api/restaurants/{id}/menu` | Public | None | Available menu items | 404 |
+| `GET /api/restaurants/{id}/floor-plan` | Public | None | Floor plans and active table positions/capacities | 404 |
+| `POST /api/restaurants/mine/menu` | OWNER | `{ name, description?, price }` | Created menu item | 400 invalid item; 401/403 |
+| `DELETE /api/restaurants/mine/menu/{id}` | OWNER | None | 204 soft removal | 401/403/404 |
 | `GET /api/tables?floorPlanId=` | Authenticated | Optional floor-plan ID | Array of table DTOs | 401; 404 for missing floor plan is not applicable to empty result |
 | `GET /api/tables/{id}` | Authenticated | None | Table DTO | 401/404 |
 | `POST /api/tables` | OWNER | `{ floorPlanId, tableNumber, capacity, positionX, positionY }` | 201 table DTO | 400 validation; 401/403/404 |
@@ -84,7 +100,7 @@ Hibernate `ddl-auto=update` remains enabled.
 ## Security and authorization
 
 - JWT subject supplies the diner identity for booking/list/update/cancel. Request bodies cannot select a user. Service ownership checks prevent access to another diner's reservation.
-- Public registration supports diner accounts by default. OWNER registration requires the server-configured `OWNER_SIGNUP_CODE`; clients cannot self-assign STAFF or OWNER by sending an arbitrary role.
+- Public registration creates unverified DINER accounts and sends a verification link. An email must be verified before login. Selecting Owner also stores a restaurant application; unverified applications are hidden from the admin queue. Only ADMIN may review applications, and only approval changes the account to OWNER. ADMIN credentials are configured server-side and cannot be publicly registered.
 - Availability and diner reservation routes require DINER. Daily operations/status routes require STAFF or OWNER. Table/floor-plan writes and reports require OWNER.
 - PayMongo webhook route is public only so PayMongo can reach it; the handler verifies HMAC-SHA256 over `timestamp + "." + raw body`, checks the mode-specific `te`/`li` signature using constant-time comparison, and rejects stale timestamps.
 - Resend and PayMongo credentials are environment configuration. `application.properties` remains gitignored; new integration settings are documented in `application.properties.example`.
@@ -93,22 +109,27 @@ Hibernate `ddl-auto=update` remains enabled.
 
 | Suite/check | Result |
 |---|---|
-| `./mvnw clean test` in `tabletap/` | Passed: 24 tests, 0 failures, 0 errors |
+| `./mvnw clean test` in `tabletap/` | Passed: 23 tests, 0 failures, 0 errors after the scope change |
 | Increment 1/2 auth/dashboard regressions | Passed: `AuthAndDashboardTests`, `Increment2Tests`, `TabletapApplicationTests` |
 | Reservation integration | Passed: availability capacity/overlap, booking conflicts, past-date rejection, modification self-exclusion, cancellation release, ownership, future-reservation table deactivation protection, staff transitions and concurrent double-booking (exactly one succeeds) |
 | Reports integration | Passed: totals, no-show rate, peak hour counts, reversed range and role restrictions |
 | Email integration | Passed: mocked Resend failure leaves booking committed and records FAILED |
 | Payment integration | Passed: mocked checkout response; valid signature updates payment; invalid signature rejected; duplicate event is idempotent |
-| Owner signup integration | Passed: valid invite creates OWNER, invalid code is rejected, and STAFF self-registration is rejected |
+| Owner application integration | Checks applicant stays DINER until approval and that signup cannot request ADMIN |
+| Email verification integration | Checks new signup cannot sign in before verification and succeeds after redeeming the emailed token |
+| Email verification integration | Checks signup is unverified, login is denied before verification, and login succeeds after redeeming the email token |
 | `npm run build` in `tabletap-web/` | Passed: Vite production build |
 
 The tests use the configured in-memory H2 database. No live Supabase, Resend or PayMongo calls were made for verification.
 
 ## Manual browser checklist
 
-- [ ] Configure a local database, JWT secret, and optional owner/staff seed accounts; start backend and frontend.
-- [ ] Register a diner, log in, and verify diner dashboard count and navbar access.
-- [ ] Configure an owner signup code; verify Owner registration succeeds with it and fails with an incorrect code.
+- [ ] Configure a local database, JWT secret, ADMIN seed credentials and SMTP; start backend and frontend. For local testing without SMTP, run with the `dev` Spring profile and use the logged verification link.
+- [ ] Configure SMTP delivery, register a diner, follow the verification link, then log in and verify diner dashboard and navbar access.
+- [ ] Choose Restaurant owner at signup; verify admin cannot see the application until its email is verified.
+- [ ] Sign in as ADMIN at `/admin`, approve the application, then sign out and back in as the applicant to verify owner access.
+- [ ] As the approved owner, create a restaurant menu and floor plan, then add and position tables.
+- [ ] As a diner, browse restaurants and verify the restaurant address, menu, floor plan and restaurant-scoped availability.
 - [ ] Search availability with different dates/times/party sizes; book a table; verify the reservation appears under My Reservations.
 - [ ] With PayMongo test credentials, follow the checkout URL and verify the signed webhook changes the displayed payment status.
 - [ ] Modify a reservation's date/time/party size; attempt a conflicting time; verify the error and table assignment behavior.
@@ -126,5 +147,6 @@ The tests use the configured in-memory H2 database. No live Supabase, Resend or 
 - Supabase connectivity and a real browser journey were not exercised in this environment. The manual checklist remains to be completed against the configured application.
 - Resend delivery requires an API key and verified sender. Live delivery was not tested; dev mode logs the message instead.
 - PayMongo checkout and webhook handling were verified with mocked checkout responses and locally generated signatures only. A test-mode key, configured webhook endpoint, and publicly reachable HTTPS backend are needed to complete provider verification. Payment failures do not roll back a reservation; a canceled reservation with an already PAID deposit does not currently trigger an automated refund.
-- The hosted checkout methods displayed depend on the merchant's PayMongo account capabilities. The implementation requests card, GCash and Maya; provider acceptance was not verified.
+- The hosted checkout methods displayed depend on the merchant's PayMongo account capabilities. The implementation requests card, GCash and QR Ph; GoTyme is available to pay through QR Ph rather than as a separate PayMongo checkout method. Live provider acceptance still requires account activation, credentials and a publicly reachable webhook.
 - This project stores configuration in local `application.properties` for backend development; configure all secrets outside Git before use.
+- Existing floor plans without a restaurant association are kept working as legacy plans. New multi-restaurant plans are associated with an approved owner's restaurant. Existing reservation operations and reports have not yet been fully partitioned by restaurant, so the expanded multi-restaurant workflow should be considered a first functional pass rather than complete tenant isolation.

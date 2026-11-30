@@ -26,6 +26,9 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID> 
                                @Param("date") LocalDate date, @Param("time") LocalTime time);
     List<Reservation> findByReservationDateAndStatusIn(LocalDate date, List<ReservationStatus> statuses);
 
+    @Query("select r from Reservation r where r.status = :status and (r.ownerAccepted = true or r.ownerAccepted is null) and (r.reservationDate < :date or (r.reservationDate = :date and r.startTime <= :time))")
+    List<Reservation> findNoShowCandidates(@Param("status") ReservationStatus status, @Param("date") LocalDate date, @Param("time") LocalTime time);
+
     @Query("select count(r) > 0 from Reservation r where r.table.tableId = :tableId and r.status in :statuses and (r.reservationDate > :today or (r.reservationDate = :today and r.startTime > :now))")
     boolean hasFutureActive(@Param("tableId") UUID tableId, @Param("statuses") List<ReservationStatus> statuses,
                             @Param("today") LocalDate today, @Param("now") LocalTime now);
