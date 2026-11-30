@@ -9,15 +9,19 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.UUID;
+import edu.cit.dingding.tabletap.restaurant.repository.RestaurantRepository;
+import edu.cit.dingding.tabletap.restaurant.model.Restaurant;
 
 // This service creates and retrieves floor plans.
 @Service
 public class FloorPlanService {
 
     private final FloorPlanRepository floorPlanRepository;
+    private final RestaurantRepository restaurants;
 
-    public FloorPlanService(FloorPlanRepository floorPlanRepository) {
+    public FloorPlanService(FloorPlanRepository floorPlanRepository, RestaurantRepository restaurants) {
         this.floorPlanRepository = floorPlanRepository;
+        this.restaurants = restaurants;
     }
 
     public FloorPlan create(FloorPlanRequest request) {
@@ -27,9 +31,19 @@ public class FloorPlanService {
         return floorPlanRepository.save(floorPlan);
     }
 
+    public FloorPlan create(FloorPlanRequest request, UUID ownerId) {
+        Restaurant restaurant = restaurants.findByOwnerUserId(ownerId).orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Restaurant approval is required"));
+        FloorPlan floorPlan = new FloorPlan(); floorPlan.setName(request.name()); floorPlan.setLayoutData(request.layoutData()); floorPlan.setRestaurant(restaurant);
+        return floorPlanRepository.save(floorPlan);
+    }
+
+    public List<FloorPlan> findByRestaurant(UUID restaurantId) { return floorPlanRepository.findByRestaurantId(restaurantId); }
+
     public List<FloorPlan> findAll() {
         return floorPlanRepository.findAll();
     }
+
+    public List<FloorPlan> findAll(UUID ownerId) { return floorPlanRepository.findByRestaurantOwnerUserId(ownerId); }
 
     public FloorPlan findById(UUID id) {
         return floorPlanRepository.findById(id)
@@ -41,5 +55,12 @@ public class FloorPlanService {
         floorPlan.setName(request.name());
         floorPlan.setLayoutData(request.layoutData());
         return floorPlanRepository.save(floorPlan);
+    }
+
+    public FloorPlan update(UUID id, FloorPlanRequest request, UUID ownerId) {
+        FloorPlan plan = findById(id);
+        if (plan.getRestaurant() != null && !plan.getRestaurant().getOwner().getUserId().equals(ownerId))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Floor plan belongs to another restaurant");
+        return update(id, request);
     }
 }

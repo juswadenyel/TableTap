@@ -4,5 +4,6 @@ package edu.cit.dingding.tabletap.user.model;
 public enum Role {
     DINER,
     STAFF,
-    OWNER
+    OWNER,
+    ADMIN
 }

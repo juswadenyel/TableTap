@@ -24,6 +24,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import edu.cit.dingding.tabletap.auth.service.EmailService;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.mockito.ArgumentCaptor;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.when;
+import org.springframework.web.util.UriComponentsBuilder;
 
 // This integration suite covers profile, reset password, and change password flows.
 @SpringBootTest
@@ -32,11 +40,17 @@ class Increment2Tests {
     @Autowired private MockMvc mvc;
     @Autowired private UserRepository users;
     @Autowired private PasswordResetTokenRepository resetTokens;
+    @MockitoBean private EmailService emailService;
 
     private String register(String email, String password) throws Exception {
-        MvcResult result = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+        when(emailService.sendVerification(anyString(), anyString(), anyInt())).thenReturn(true);
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"fullName\":\" Test User \",\"email\":\"%s\",\"phone\":\"1234567\",\"password\":\"%s\"}".formatted(email, password)))
-                .andExpect(status().isCreated()).andReturn();
+                .andExpect(status().isCreated());
+        ArgumentCaptor<String> link=ArgumentCaptor.forClass(String.class); verify(emailService).sendVerification(eq(email),link.capture(),anyInt()); clearInvocations(emailService);
+        String verificationToken=UriComponentsBuilder.fromUriString(link.getValue()).build().getQueryParams().getFirst("token");
+        mvc.perform(get("/api/auth/verify-email").param("token",verificationToken)).andExpect(status().isOk());
+        MvcResult result=mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email,password))).andExpect(status().isOk()).andReturn();
         return JsonPath.read(result.getResponse().getContentAsString(), "$.token");
     }
 

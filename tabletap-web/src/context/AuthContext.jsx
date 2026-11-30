@@ -40,12 +40,6 @@ export function AuthProvider({ children }) {
     return data.user
   }, [saveSession])
 
-  const register = useCallback(async (details) => {
-    const { data } = await client.post('/api/auth/register', details)
-    saveSession(data)
-    return data.user
-  }, [saveSession])
-
   const logout = useCallback(async (revoke = true) => {
     try {
       if (revoke && localStorage.getItem(TOKEN_KEY)) await client.post('/api/auth/logout')
@@ -55,7 +49,7 @@ export function AuthProvider({ children }) {
   }, [clearSession])
 
   const updateUser = useCallback((nextUser) => setUser(nextUser), [])
-  const value = useMemo(() => ({ user, token, ready, login, register, logout, updateUser }), [user, token, ready, login, register, logout, updateUser])
+  const value = useMemo(() => ({ user, token, ready, login, logout, updateUser }), [user, token, ready, login, logout, updateUser])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 

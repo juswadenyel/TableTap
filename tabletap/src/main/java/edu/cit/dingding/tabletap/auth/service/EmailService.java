@@ -28,7 +28,7 @@ public class EmailService {
     }
 
     public void sendPasswordReset(String email, String link, int expirationMinutes) {
-        JavaMailSender sender = host.isBlank() ? null : mailSender.getIfAvailable();
+        JavaMailSender sender = host.isBlank() || from.isBlank() ? null : mailSender.getIfAvailable();
         if (sender != null) {
             SimpleMailMessage message = new SimpleMailMessage();
             message.setTo(email);
@@ -41,5 +41,19 @@ public class EmailService {
         } else {
             logger.warn("Password reset email could not be sent because SMTP is not configured");
         }
+    }
+
+    public boolean sendVerification(String email, String link, int expirationHours) {
+        JavaMailSender sender = host.isBlank() || from.isBlank() ? null : mailSender.getIfAvailable();
+        if (sender != null) {
+            SimpleMailMessage message = new SimpleMailMessage(); message.setTo(email);
+            if (!from.isBlank()) message.setFrom(from);
+            message.setSubject("Verify your TableTap email");
+            message.setText("Thanks for joining TableTap. Verify your email within " + expirationHours + " hours: " + link);
+            sender.send(message);
+            return true;
+        } else if (environment.acceptsProfiles(Profiles.of("dev"))) logger.info("Development email verification link: {}", link);
+        else logger.warn("Email verification message could not be sent because SMTP is not configured");
+        return false;
     }
 }

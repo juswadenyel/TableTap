@@ -2,6 +2,7 @@ package edu.cit.dingding.tabletap.floorplan.controller;
 
 import edu.cit.dingding.tabletap.floorplan.dto.FloorPlanRequest;
 import edu.cit.dingding.tabletap.floorplan.model.FloorPlan;
+import edu.cit.dingding.tabletap.floorplan.dto.FloorPlanResponse;
 import edu.cit.dingding.tabletap.floorplan.service.FloorPlanService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -16,6 +17,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.UUID;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 // This controller provides the API for managing floor plans.
 @RestController
@@ -30,22 +33,27 @@ public class FloorPlanController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public FloorPlan create(@Valid @RequestBody FloorPlanRequest request) {
-        return floorPlanService.create(request);
+    public FloorPlanResponse create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody FloorPlanRequest request) {
+        return FloorPlanResponse.from(floorPlanService.create(request, UUID.fromString(jwt.getSubject())));
     }
 
     @GetMapping
-    public List<FloorPlan> findAll() {
-        return floorPlanService.findAll();
+    public List<FloorPlanResponse> findAll(@AuthenticationPrincipal Jwt jwt) {
+        return floorPlanService.findAll(UUID.fromString(jwt.getSubject())).stream().map(FloorPlanResponse::from).toList();
     }
 
     @GetMapping("/{id}")
-    public FloorPlan findById(@PathVariable UUID id) {
-        return floorPlanService.findById(id);
+    public FloorPlanResponse findById(@PathVariable UUID id) {
+        return FloorPlanResponse.from(floorPlanService.findById(id));
+    }
+
+    @GetMapping("/restaurant/{restaurantId}")
+    public List<FloorPlanResponse> byRestaurant(@PathVariable UUID restaurantId) {
+        return floorPlanService.findByRestaurant(restaurantId).stream().map(FloorPlanResponse::from).toList();
     }
 
     @PutMapping("/{id}")
-    public FloorPlan update(@PathVariable UUID id, @Valid @RequestBody FloorPlanRequest request) {
-        return floorPlanService.update(id, request);
+    public FloorPlanResponse update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody FloorPlanRequest request) {
+        return FloorPlanResponse.from(floorPlanService.update(id, request, UUID.fromString(jwt.getSubject())));
     }
 }

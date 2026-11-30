@@ -18,25 +18,32 @@ public class AccountSeeder implements CommandLineRunner {
     private final String ownerPassword;
     private final String staffEmail;
     private final String staffPassword;
+    private final String adminEmail;
+    private final String adminPassword;
 
     public AccountSeeder(
             UserService userService,
             @Value("${app.seed.owner-email:}") String ownerEmail,
             @Value("${app.seed.owner-password:}") String ownerPassword,
             @Value("${app.seed.staff-email:}") String staffEmail,
-            @Value("${app.seed.staff-password:}") String staffPassword
+            @Value("${app.seed.staff-password:}") String staffPassword,
+            @Value("${app.seed.admin-email:}") String adminEmail,
+            @Value("${app.seed.admin-password:}") String adminPassword
     ) {
         this.userService = userService;
         this.ownerEmail = ownerEmail;
         this.ownerPassword = ownerPassword;
         this.staffEmail = staffEmail;
         this.staffPassword = staffPassword;
+        this.adminEmail = adminEmail;
+        this.adminPassword = adminPassword;
     }
 
     @Override
     public void run(String... args) {
         seedAccount(ownerEmail, ownerPassword, Role.OWNER);
         seedAccount(staffEmail, staffPassword, Role.STAFF);
+        seedAccount(adminEmail, adminPassword, Role.ADMIN);
     }
 
     private void seedAccount(String email, String password, Role role) {
