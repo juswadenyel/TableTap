@@ -6,6 +6,9 @@ import edu.cit.dingding.tabletap.floorplan.model.RestaurantTable;
 import edu.cit.dingding.tabletap.floorplan.repository.FloorPlanRepository;
 import edu.cit.dingding.tabletap.floorplan.repository.RestaurantTableRepository;
 import edu.cit.dingding.tabletap.reservation.dto.ReservationRequest;
+import edu.cit.dingding.tabletap.reservation.model.Reservation;
+import edu.cit.dingding.tabletap.reservation.model.ReservationStatus;
+import edu.cit.dingding.tabletap.reservation.repository.ReservationRepository;
 import edu.cit.dingding.tabletap.reservation.service.ReservationService;
 import edu.cit.dingding.tabletap.user.model.Role;
 import edu.cit.dingding.tabletap.user.model.User;
@@ -18,6 +21,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.UUID;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -29,6 +33,7 @@ class ReportIntegrationTests {
     @Autowired private TokenService tokens;
     @Autowired private FloorPlanRepository plans;
     @Autowired private RestaurantTableRepository tables;
+    @Autowired private ReservationRepository reservationRepository;
     @Autowired private ReservationService reservations;
     private String ownerToken, dinerToken, staffToken;
     private UUID dinerId, tableId;
@@ -48,8 +53,13 @@ class ReportIntegrationTests {
     @Test void ownerReportCountsBookingsNoShowsAndPeakHours() throws Exception {
         var first = reservations.create(dinerId, new ReservationRequest(date, LocalTime.of(17,0), 2, tableId));
         reservations.create(dinerId, new ReservationRequest(date, LocalTime.of(19,0), 2, tableId));
-        reservations.updateStatus(first.reservationId(), edu.cit.dingding.tabletap.reservation.model.ReservationStatus.NO_SHOW);
-        mvc.perform(get("/api/reports/reservations").header("Authorization", "Bearer " + ownerToken).param("from", date.toString()).param("to", date.toString()))
+        reservations.updateStatus(first.reservationId(), ReservationStatus.BOOKED);
+        Reservation accepted = reservationRepository.findById(first.reservationId()).orElseThrow();
+        LocalDate noShowDate = LocalDate.now(ZoneId.of("Asia/Manila")).minusDays(1);
+        accepted.setReservationDate(noShowDate);
+        reservationRepository.save(accepted);
+        reservations.updateStatus(first.reservationId(), ReservationStatus.NO_SHOW);
+        mvc.perform(get("/api/reports/reservations").header("Authorization", "Bearer " + ownerToken).param("from", noShowDate.toString()).param("to", date.toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalBookings").value(2)).andExpect(jsonPath("$.noShowRate").value(0.5))
                 .andExpect(jsonPath("$.peakHours['17']").value(1)).andExpect(jsonPath("$.peakHours['19']").value(1));
     }
