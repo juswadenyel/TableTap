@@ -8,5 +8,5 @@ import java.util.UUID;
 
 public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     List<Payment> findByReservationReservationIdOrderByPaymentIdDesc(UUID reservationId);
-    Optional<Payment> findByPaymongoReference(String reference);
+    Optional<Payment> findByGatewayReference(String reference);
 }

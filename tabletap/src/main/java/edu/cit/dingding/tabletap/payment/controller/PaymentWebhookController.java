@@ -13,8 +13,9 @@ import org.springframework.web.bind.annotation.RestController;
 public class PaymentWebhookController {
     private final PaymentService payments;
     public PaymentWebhookController(PaymentService payments) { this.payments = payments; }
-    @PostMapping("/webhook") @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void webhook(@RequestBody String rawBody, @RequestHeader(name = "Paymongo-Signature", required = false) String signature) {
-        payments.handleWebhook(rawBody, signature);
+    @PostMapping("/webhook") @ResponseStatus(HttpStatus.OK)
+    public void webhook(@RequestBody String rawBody,
+            @RequestHeader(name = "x-callback-token", required = false) String callbackToken) {
+        payments.handleWebhook(rawBody, callbackToken);
     }
 }
