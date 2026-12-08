@@ -16,7 +16,9 @@ import static org.mockito.Mockito.when;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -61,6 +63,16 @@ class AuthAndDashboardTests {
         mvc.perform(post("/api/auth/login").contentType("application/json")
                         .content("{\"email\":\"missing@example.com\",\"password\":\"wrong-password\"}"))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.message").value("Invalid email or password"));
+    }
+
+    @Test
+    void corsAllowsViteFallbackPort() throws Exception {
+        mvc.perform(options("/api/auth/login")
+                        .header("Origin", "http://localhost:5174")
+                        .header("Access-Control-Request-Method", "POST")
+                        .header("Access-Control-Request-Headers", "content-type"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5174"));
     }
 
     @Test

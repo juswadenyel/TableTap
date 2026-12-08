@@ -66,7 +66,16 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource(@Value("${app.cors.allowed-origin:http://localhost:5173}") String origin) {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(java.util.List.of(origin));
+        var allowedOrigins = new java.util.ArrayList<>(
+                java.util.Arrays.stream(origin.split(","))
+                        .map(String::trim)
+                        .filter(value -> !value.isEmpty())
+                        .toList());
+        if (allowedOrigins.contains("http://localhost:5173")
+                && !allowedOrigins.contains("http://localhost:5174")) {
+            allowedOrigins.add("http://localhost:5174");
+        }
+        configuration.setAllowedOrigins(allowedOrigins);
         configuration.setAllowedMethods(java.util.List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(java.util.List.of("Authorization", "Content-Type"));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
