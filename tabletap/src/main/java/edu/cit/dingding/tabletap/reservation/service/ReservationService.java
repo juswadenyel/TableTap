@@ -108,7 +108,7 @@ public class ReservationService {
         Reservation r = owned(userId, id);
         if (r.getStatus() != ReservationStatus.BOOKED) throw conflict("Only upcoming reservations can be cancelled");
         if (!LocalDateTime.of(r.getReservationDate(), r.getStartTime()).isAfter(LocalDateTime.now(BUSINESS_ZONE))) throw conflict("Reservation can only be cancelled before its start time");
-        r.setStatus(ReservationStatus.CANCELLED); r.setUpdatedAt(LocalDateTime.now()); paymentService.cancelPending(r.getReservationId());
+        r.setStatus(ReservationStatus.CANCELLED); r.setUpdatedAt(LocalDateTime.now());
         events.publishEvent(new ReservationEvent(r.getReservationId(), NotificationType.CHANGE_NOTICE));
     }
 

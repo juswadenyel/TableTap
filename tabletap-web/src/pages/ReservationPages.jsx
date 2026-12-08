@@ -4,6 +4,8 @@ import { useSearchParams } from 'react-router-dom'
 
 function message(error) { return error.response?.data?.message || 'Something went wrong. Please try again.' }
 function localDate(date = new Date()) { const d = new Date(date); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10) }
+const paymentLabels = { PENDING: 'Pending', PAID: 'Paid', FAILED: 'Failed' }
+function hasPayment(item) { return Boolean(paymentLabels[item.paymentStatus]) }
 
 export function ReservePage() {
   const [searchParams] = useSearchParams()
@@ -44,8 +46,12 @@ export function ReservePage() {
     if (!selected || !futureSlot(date, time)) { setError('Choose a future date and time and an available table.'); return }
     setLoading(true); setError('')
     try {
-      await client.post('/api/reservations', { date, time, partySize: Number(partySize), tableId: selected })
-      setNotice('Reservation request sent. The restaurant must accept it before it is confirmed. Check My Reservations for its status.')
+      const { data } = await client.post('/api/reservations', { date, time, partySize: Number(partySize), tableId: selected })
+      if (data.paymentUrl) {
+        window.location.assign(data.paymentUrl)
+        return
+      }
+      setNotice(data.paymentMessage || 'Reservation request sent. The restaurant must accept it before it is confirmed. Check My Reservations for its status.')
       setTables([]); setSelected('')
       if (restaurantId && futureSlot(date, time)) {
         const { data } = await client.get('/api/restaurants/' + restaurantId + '/floor-plan', { params: { date, time, partySize } })
@@ -89,9 +95,11 @@ export function ReservePage() {
   </main>
 }
 export function ReservationsPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [paymentNotice, setPaymentNotice] = useState('')
   const [busy, setBusy] = useState('')
   const [editId, setEditId] = useState('')
   const [form, setForm] = useState({ date: localDate(), time: '18:00', partySize: 2 })
@@ -101,6 +109,16 @@ export function ReservationsPage() {
     catch (e) { setError(message(e)) } finally { setLoading(false) }
   }
   useEffect(() => { load() }, [])
+  useEffect(() => {
+    const payment = searchParams.get('payment')
+    if (payment === 'success') setPaymentNotice("Thanks! We're confirming your payment.")
+    if (payment === 'failed') setPaymentNotice('Payment was not completed. You can try again.')
+    if (payment !== null) {
+      const cleanParams = new URLSearchParams(searchParams)
+      cleanParams.delete('payment')
+      setSearchParams(cleanParams, { replace: true })
+    }
+  }, [searchParams, setSearchParams])
   function beginEdit(item) { setEditId(item.reservationId); setForm({ date: item.date, time: item.time, partySize: item.partySize }) }
   async function saveEdit(e) {
     e.preventDefault(); setBusy(editId); setError('')
@@ -112,9 +130,23 @@ export function ReservationsPage() {
     try { await client.post('/api/reservations/' + id + '/cancel'); await load() }
     catch (e) { setError(message(e)) } finally { setBusy('') }
   }
+  async function retryPayment(id) {
+    setBusy(id); setError('')
+    try {
+      const { data } = await client.post('/api/reservations/' + id + '/payment/retry')
+      if (data.paymentUrl) {
+        window.location.assign(data.paymentUrl)
+        return
+      }
+      setError(data.paymentMessage || 'Payment checkout is not available. Please try again.')
+      await load()
+      setError(data.paymentMessage || 'Payment checkout is not available. Please try again.')
+    } catch (e) { setError(message(e)) } finally { setBusy('') }
+  }
   if (loading) return <main className="content-page"><p>Loading reservations...</p></main>
   return <main className="content-page">
     <header className="page-heading"><span className="eyebrow">Your account</span><h1>My reservations</h1></header>
+    {paymentNotice && <p className="notice" role="status">{paymentNotice}</p>}
     {error && <p className="inline-error" role="alert">{error}</p>}
     {!items.length && !error && <section className="panel empty-state">You don't have any reservations yet.</section>}
     <div className="reservation-list">{items.map(item => {
@@ -125,10 +157,15 @@ export function ReservationsPage() {
           <h2>Table {item.tableNumber}</h2><p>{item.date} at {item.time} · {item.partySize} guests</p>
           {pending && <p className="muted">Waiting for the restaurant to accept your request.</p>}
           {item.status === 'BOOKED' && <p className="muted">Confirmed. Please arrive within 20 minutes of your reservation time.</p>}
+          {hasPayment(item) && <p>Payment: <span className={'status-badge payment-' + item.paymentStatus.toLowerCase()}>{paymentLabels[item.paymentStatus]}</span></p>}
+          {hasPayment(item) && item.paymentMessage && <p className="muted">{item.paymentMessage}</p>}
         </div>
-        {editable && <div className="card-actions">
-          <button className="button button-secondary" onClick={() => beginEdit(item)}>Modify</button>
-          <button className="button button-quiet" onClick={() => cancel(item.reservationId)} disabled={busy === item.reservationId}>Cancel request</button>
+        {(editable || item.paymentStatus === 'PENDING') && <div className="card-actions">
+          {editable && <>
+            <button className="button button-secondary" onClick={() => beginEdit(item)}>Modify</button>
+            <button className="button button-quiet" onClick={() => cancel(item.reservationId)} disabled={busy === item.reservationId}>Cancel request</button>
+          </>}
+          {item.paymentStatus === 'PENDING' && <button className="button button-primary" onClick={() => retryPayment(item.reservationId)} disabled={busy === item.reservationId}>{busy === item.reservationId ? 'Opening checkout...' : 'Pay deposit'}</button>}
         </div>}
         {editId === item.reservationId && <form className="edit-reservation form-grid" onSubmit={saveEdit}>
           <p>This keeps Table {item.tableNumber} while checking its capacity and availability.</p>
@@ -161,6 +198,7 @@ export function TodayPage() {
     catch (e) { setError(message(e)) } finally { setBusy('') }
   }
   const filtered = statusFilter === 'ALL' ? items : items.filter(item => item.status === statusFilter)
+  const showPayment = filtered.some(hasPayment)
   const statuses = ['PENDING_CONFIRMATION', 'BOOKED', 'SEATED', 'COMPLETED', 'NO_SHOW', 'CANCELLED']
   return <main className="content-page">
     <header className="page-heading"><span className="eyebrow">Operations</span><h1>Daily reservations</h1><p>Accept requests, seat arrivals, and track no-shows.</p></header>
@@ -170,10 +208,11 @@ export function TodayPage() {
     </section>
     {error && <p className="inline-error" role="alert">{error}</p>}
     {loading ? <p>Loading reservations...</p> : !filtered.length ? <p className="panel empty-state">No reservations match this day and status.</p> : <div className="table-scroll"><table className="data-table">
-      <thead><tr><th>Time</th><th>Table</th><th>Party</th><th>Status</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Time</th><th>Table</th><th>Party</th><th>Status</th>{showPayment && <th>Payment</th>}<th>Actions</th></tr></thead>
       <tbody>{filtered.map(item => <tr key={item.reservationId}>
         <td>{item.time}</td><td>{item.tableNumber}</td><td>{item.partySize}</td>
         <td><span className={'status-badge ' + item.status.toLowerCase()}>{item.status.replaceAll('_', ' ')}</span></td>
+        {showPayment && <td>{hasPayment(item) && <span className={'status-badge payment-' + item.paymentStatus.toLowerCase()}>{paymentLabels[item.paymentStatus]}</span>}</td>}
         <td><div className="card-actions">
           {item.status === 'PENDING_CONFIRMATION' && <>
             <button className="button button-small button-primary" disabled={!!busy} onClick={() => update(item, 'BOOKED')}>Accept</button>

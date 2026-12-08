@@ -6,73 +6,346 @@ import edu.cit.dingding.tabletap.floorplan.model.FloorPlan;
 import edu.cit.dingding.tabletap.floorplan.model.RestaurantTable;
 import edu.cit.dingding.tabletap.floorplan.repository.FloorPlanRepository;
 import edu.cit.dingding.tabletap.floorplan.repository.RestaurantTableRepository;
+import edu.cit.dingding.tabletap.payment.model.Payment;
 import edu.cit.dingding.tabletap.payment.model.PaymentStatus;
 import edu.cit.dingding.tabletap.payment.repository.PaymentRepository;
-import edu.cit.dingding.tabletap.payment.service.CheckoutSession;
-import edu.cit.dingding.tabletap.payment.service.PayMongoGateway;
+import edu.cit.dingding.tabletap.reservation.repository.ReservationRepository;
+import edu.cit.dingding.tabletap.reservation.service.ReservationService;
 import edu.cit.dingding.tabletap.user.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.mock.http.client.MockClientHttpRequest;
+import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.servlet.MockMvc;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
+import org.springframework.web.client.RestClient;
+
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.Base64;
 import java.util.UUID;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties = {"app.payment.enabled=true", "app.paymongo.secret-key=test-paymongo-key", "app.paymongo.webhook-secret=test-webhook-secret", "app.resend.api-key="})
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = {
+        "app.payment.enabled=true",
+        "app.payment.deposit-amount=500.00",
+        "app.payment.success-url=https://tabletap.example/success",
+        "app.payment.failure-url=https://tabletap.example/failure",
+        "xendit.secret-key=test-xendit-key",
+        "xendit.callback-token=test-callback-token",
+        "app.resend.api-key="
+})
 @AutoConfigureMockMvc
+@Import(PaymentIntegrationTests.MockHttpConfiguration.class)
 class PaymentIntegrationTests {
+    private static final String CALLBACK_TOKEN = "test-callback-token";
+    private static final String SESSION_ID = "ps-661f87c614802d6c402cd82d";
+    private static final String PAYMENT_URL = "https://checkout-staging.xendit.co/sessions/" + SESSION_ID;
+
     @Autowired private MockMvc mvc;
     @Autowired private UserService users;
     @Autowired private TokenService tokens;
     @Autowired private FloorPlanRepository plans;
     @Autowired private RestaurantTableRepository tables;
+    @Autowired private ReservationRepository reservations;
     @Autowired private PaymentRepository payments;
-    @MockitoBean private PayMongoGateway gateway;
+    @Autowired private ReservationService reservationService;
+    @Autowired private MockRestServiceServer mockServer;
+
     private String token;
+    private UUID dinerId;
     private UUID tableId;
 
-    @BeforeEach void setup() {
+    @BeforeEach
+    void setup() {
+        mockServer.reset();
         String suffix = UUID.randomUUID().toString();
-        var diner = users.registerDiner("Payment Test", "payment-" + suffix + "@example.com", "1234567", "password123"); token = tokens.createToken(diner);
-        FloorPlan plan = new FloorPlan(); plan.setName("Payment floor " + suffix); plans.save(plan);
-        RestaurantTable table = new RestaurantTable(); table.setFloorPlan(plan); table.setTableNumber("P-" + suffix.substring(0, 5)); table.setCapacity(4); tables.save(table); tableId = table.getTableId();
-        when(gateway.createCheckout(any(), any())).thenAnswer(call -> new CheckoutSession("cs_test", "https://checkout.example/test"));
+        var diner = users.registerDiner("Payment Test", "payment-" + suffix + "@example.com", "1234567", "password123");
+        dinerId = diner.getUserId();
+        token = tokens.createToken(diner);
+        FloorPlan plan = new FloorPlan();
+        plan.setName("Payment floor " + suffix);
+        plans.save(plan);
+        RestaurantTable table = new RestaurantTable();
+        table.setFloorPlan(plan);
+        table.setTableNumber("P-" + suffix.substring(0, 5));
+        table.setCapacity(4);
+        tables.save(table);
+        tableId = table.getTableId();
     }
 
-    private String book() throws Exception {
-        String body = "{\"date\":\"" + LocalDate.now().plusDays(5) + "\",\"time\":\"18:00\",\"partySize\":2,\"tableId\":\"" + tableId + "\"}";
-        var result = mvc.perform(post("/api/reservations").header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.paymentStatus").value("PENDING")).andExpect(jsonPath("$.paymentUrl").value("https://checkout.example/test")).andReturn();
-        return JsonPath.read(result.getResponse().getContentAsString(), "$.paymentStatus");
+    @Test
+    void callbackRejectsWrongAndMissingTokensBeforeParsingTheBody() throws Exception {
+        UUID reservationId = bookWithCheckout();
+        Payment payment = paymentFor(reservationId);
+        String malformedBody = "not-json";
+
+        mvc.perform(post("/api/payments/webhook").header("x-callback-token", "wrong")
+                        .contentType(MediaType.APPLICATION_JSON).content(malformedBody))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/payments/webhook")
+                        .contentType(MediaType.APPLICATION_JSON).content(malformedBody))
+                .andExpect(status().isUnauthorized());
+
+        assertEquals(PaymentStatus.PENDING, payments.findById(payment.getPaymentId()).orElseThrow().getStatus());
     }
 
-    @Test void webhookRequiresValidSignatureAndIsIdempotent() throws Exception {
-        book(); var payment = payments.findAll().stream().filter(p -> p.getCheckoutSessionId().equals("cs_test")).findFirst().orElseThrow();
-        long timestamp = System.currentTimeMillis() / 1000;
-        String payload = "{\"data\":{\"attributes\":{\"type\":\"checkout_session.payment.paid\",\"livemode\":false,\"data\":{\"id\":\"cs_test\",\"attributes\":{\"reference_number\":\"" + payment.getPaymongoReference() + "\",\"payments\":[{\"attributes\":{\"source\":{\"type\":\"gcash\"}}}]}}}}}";
-        String signature = signature(timestamp, payload);
-        mvc.perform(post("/api/payments/webhook").header("Paymongo-Signature", "t=" + timestamp + ",te=bad,li=").contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isUnauthorized());
-        mvc.perform(post("/api/payments/webhook").header("Paymongo-Signature", "t=" + timestamp + ",te=" + signature + ",li=").contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isNoContent());
+    @Test
+    void paymentRetryEndpointStillRequiresJwt() throws Exception {
+        UUID reservationId = bookWithCheckout();
+
+        mvc.perform(post("/api/reservations/" + reservationId + "/payment/retry"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void completedSessionWebhookPaysAndDoesNotRequireJwt() throws Exception {
+        UUID reservationId = bookWithCheckout();
+        Payment payment = paymentFor(reservationId);
+        assertEquals(SESSION_ID, payment.getGatewayReference());
+
+        mvc.perform(post("/api/payments/webhook")
+                        .header("x-callback-token", CALLBACK_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(sessionWebhook("payment_session.completed", "COMPLETED", payment, "500.00")))
+                .andExpect(status().isOk());
+
+        Payment paid = payments.findById(payment.getPaymentId()).orElseThrow();
+        assertEquals(PaymentStatus.PAID, paid.getStatus());
+        assertNotNull(paid.getPaidAt());
+        postWebhook("{\"event\":\"unknown.event\",\"data\":{}}");
         assertEquals(PaymentStatus.PAID, payments.findById(payment.getPaymentId()).orElseThrow().getStatus());
-        mvc.perform(post("/api/payments/webhook").header("Paymongo-Signature", "t=" + timestamp + ",te=" + signature + ",li=").contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isNoContent());
-        assertEquals(1, payments.findByReservationReservationIdOrderByPaymentIdDesc(payment.getReservation().getReservationId()).size());
     }
 
-    private String signature(long timestamp, String payload) throws Exception {
-        Mac mac = Mac.getInstance("HmacSHA256"); mac.init(new SecretKeySpec("test-webhook-secret".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-        return java.util.HexFormat.of().formatHex(mac.doFinal((timestamp + "." + payload).getBytes(StandardCharsets.UTF_8)));
+    @Test
+    void expiredSessionWebhookMarksPaymentFailed() throws Exception {
+        UUID reservationId = bookWithCheckout();
+        Payment payment = paymentFor(reservationId);
+
+        mvc.perform(post("/api/payments/webhook")
+                        .header("x-callback-token", CALLBACK_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(sessionWebhook("payment_session.expired", "EXPIRED", payment, "500.00")))
+                .andExpect(status().isOk());
+
+        assertEquals(PaymentStatus.FAILED, payments.findById(payment.getPaymentId()).orElseThrow().getStatus());
+    }
+
+    @Test
+    void duplicateAndOutOfOrderCallbacksCannotRegressPaidStatus() throws Exception {
+        UUID reservationId = bookWithCheckout();
+        Payment payment = paymentFor(reservationId);
+        String paid = sessionWebhook("payment_session.completed", "COMPLETED", payment, "500.00");
+        String expired = sessionWebhook("payment_session.expired", "EXPIRED", payment, "500.00");
+
+        postWebhook(paid);
+        postWebhook(expired);
+        postWebhook(paid);
+
+        assertEquals(PaymentStatus.PAID, payments.findById(payment.getPaymentId()).orElseThrow().getStatus());
+        assertEquals(1, payments.findByReservationReservationIdOrderByPaymentIdDesc(reservationId).size());
+    }
+
+    @Test
+    void wrongPaidAmountLeavesPaymentPending() throws Exception {
+        UUID reservationId = bookWithCheckout();
+        Payment payment = paymentFor(reservationId);
+
+        postWebhook(sessionWebhook("payment_session.completed", "COMPLETED", payment, "499.99"));
+
+        assertEquals(PaymentStatus.PENDING, payments.findById(payment.getPaymentId()).orElseThrow().getStatus());
+    }
+
+    @Test
+    void paymentFailureWebhookMarksPaymentFailed() throws Exception {
+        UUID reservationId = bookWithCheckout();
+        Payment payment = paymentFor(reservationId);
+        String payload = """
+                {"event":"payment.failure","data":{"reference_id":"%s","status":"FAILED","currency":"PHP","request_amount":500.00}}
+                """.formatted(payment.getPaymentId());
+
+        postWebhook(payload);
+
+        assertEquals(PaymentStatus.FAILED, payments.findById(payment.getPaymentId()).orElseThrow().getStatus());
+    }
+
+    @Test
+    void xenditServerErrorKeepsReservationAndPaymentPending() throws Exception {
+        expectCheckoutError();
+
+        var result = mvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(reservationRequest()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.paymentStatus").value("PENDING"))
+                .andExpect(jsonPath("$.paymentUrl").doesNotExist())
+                .andExpect(jsonPath("$.paymentMessage").value("Deposit checkout could not be created. Please retry payment."))
+                .andReturn();
+
+        UUID reservationId = UUID.fromString(JsonPath.read(result.getResponse().getContentAsString(), "$.reservationId"));
+        assertTrue(reservations.existsById(reservationId));
+        assertEquals(PaymentStatus.PENDING, paymentFor(reservationId).getStatus());
+    }
+
+    @Test
+    void xenditNetworkErrorKeepsReservationAndPaymentPending() throws Exception {
+        mockServer.expect(requestTo("https://api.xendit.co/sessions"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(request -> {
+                    throw new IOException("simulated connection failure");
+                });
+
+        var result = mvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(reservationRequest()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.paymentStatus").value("PENDING"))
+                .andExpect(jsonPath("$.paymentMessage").value("Deposit checkout could not be created. Please retry payment."))
+                .andReturn();
+
+        UUID reservationId = UUID.fromString(JsonPath.read(result.getResponse().getContentAsString(), "$.reservationId"));
+        assertTrue(reservations.existsById(reservationId));
+        assertEquals(PaymentStatus.PENDING, paymentFor(reservationId).getStatus());
+    }
+
+    @Test
+    void reservationCancellationDoesNotChangePaymentBeforeWebhook() throws Exception {
+        UUID reservationId = bookWithCheckout();
+        Payment payment = paymentFor(reservationId);
+
+        reservationService.cancel(dinerId, reservationId);
+
+        assertEquals(PaymentStatus.PENDING, payments.findById(payment.getPaymentId()).orElseThrow().getStatus());
+    }
+
+    private UUID bookWithCheckout() throws Exception {
+        expectCheckoutSuccess();
+        var result = mvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(reservationRequest()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.paymentStatus").value("PENDING"))
+                .andExpect(jsonPath("$.paymentUrl").value(PAYMENT_URL))
+                .andReturn();
+        return UUID.fromString(JsonPath.read(result.getResponse().getContentAsString(), "$.reservationId"));
+    }
+
+    private String reservationRequest() {
+        return "{\"date\":\"" + LocalDate.now().plusDays(5)
+                + "\",\"time\":\"18:00\",\"partySize\":2,\"tableId\":\"" + tableId + "\"}";
+    }
+
+    private Payment paymentFor(UUID reservationId) {
+        return payments.findByReservationReservationIdOrderByPaymentIdDesc(reservationId).stream()
+                .findFirst().orElseThrow();
+    }
+
+    private String sessionWebhook(String event, String status, Payment payment, String amount) {
+        return """
+                {"event":"%s","data":{"payment_session_id":"%s","reference_id":"%s","status":"%s","amount":%s,"currency":"PHP"}}
+                """.formatted(event, payment.getGatewayReference(), payment.getPaymentId(), status, amount);
+    }
+
+    private void postWebhook(String payload) throws Exception {
+        mvc.perform(post("/api/payments/webhook")
+                        .header("x-callback-token", CALLBACK_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isOk());
+    }
+
+    private void expectCheckoutSuccess() {
+        mockServer.expect(requestTo("https://api.xendit.co/sessions"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("Authorization", basicAuth("test-xendit-key")))
+                .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.content()
+                        .json("""
+                                {
+                                  "session_type": "PAY",
+                                  "mode": "PAYMENT_LINK",
+                                  "amount": 500.00,
+                                  "currency": "PHP",
+                                  "country": "PH",
+                                  "capture_method": "AUTOMATIC",
+                                  "success_return_url": "https://tabletap.example/success",
+                                  "cancel_return_url": "https://tabletap.example/failure"
+                                }
+                                """, false))
+                .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.content()
+                        .string(org.hamcrest.Matchers.containsString("\"reference_id\":\"")))
+                .andExpect(request -> {
+                    if (!(request instanceof MockClientHttpRequest mockRequest)) {
+                        throw new AssertionError("Expected a mock HTTP request");
+                    }
+                    UUID referenceId = UUID.fromString(JsonPath.read(mockRequest.getBodyAsString(), "$.reference_id"));
+                    assertEquals(referenceId, payments.findById(referenceId).orElseThrow().getPaymentId());
+                })
+                .andRespond(withSuccess("""
+                        {"payment_session_id":"%s","payment_link_url":"%s"}
+                        """.formatted(SESSION_ID, PAYMENT_URL), MediaType.APPLICATION_JSON));
+    }
+
+    private void expectCheckoutError() {
+        mockServer.expect(requestTo("https://api.xendit.co/sessions"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("Authorization", basicAuth("test-xendit-key")))
+                .andRespond(withServerError());
+    }
+
+    private String basicAuth(String key) {
+        return "Basic " + Base64.getEncoder().encodeToString((key + ":").getBytes(StandardCharsets.UTF_8));
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class MockHttpConfiguration {
+        @Bean
+        TestHttp testHttp() {
+            RestClient.Builder builder = RestClient.builder();
+            return new TestHttp(builder, MockRestServiceServer.bindTo(builder).build());
+        }
+
+        @Bean
+        @Primary
+        RestClient.Builder xenditTestRestClientBuilder(TestHttp testHttp) {
+            return testHttp.builder;
+        }
+
+        @Bean
+        MockRestServiceServer xenditMockRestServiceServer(TestHttp testHttp) {
+            return testHttp.server;
+        }
+    }
+
+    static class TestHttp {
+        final RestClient.Builder builder;
+        final MockRestServiceServer server;
+
+        TestHttp(RestClient.Builder builder, MockRestServiceServer server) {
+            this.builder = builder;
+            this.server = server;
+        }
     }
 }
