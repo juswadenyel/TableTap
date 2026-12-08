@@ -17,7 +17,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -62,8 +62,11 @@ public class PaymentService {
             payment.setGatewayReference(checkout.id());
             payment.setCheckoutSessionId(checkout.id());
             payment.setCheckoutUrl(checkout.url());
-        } catch (HttpServerErrorException | ResourceAccessException exception) {
-            log.warn("Xendit checkout creation failed for payment {}. The reservation remains pending and can be retried.",
+        } catch (RestClientResponseException exception) {
+            log.warn("Xendit checkout creation failed for payment {} with HTTP status {}. The reservation remains pending and can be retried.",
+                    payment.getPaymentId(), exception.getStatusCode().value());
+        } catch (ResourceAccessException exception) {
+            log.warn("Xendit checkout creation failed for payment {} because the gateway could not be reached. The reservation remains pending and can be retried.",
                     payment.getPaymentId());
         }
         return payments.save(payment);
