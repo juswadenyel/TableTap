@@ -4,8 +4,37 @@ import client from '../api/client'
 const message = error => error.response?.data?.message || 'Could not save restaurant details.'
 const emptyItem = { name: '', description: '', price: '', imageUrl: '' }
 
+async function imageAsDataUrl(file) {
+  if (!file) throw new Error('Choose an image file.')
+  if (!file.type.startsWith('image/')) throw new Error('Choose an image file.')
+  if (file.size > 8 * 1024 * 1024) throw new Error('Choose an image smaller than 8 MB.')
+
+  const bitmap = await createImageBitmap(file)
+  let blob
+  try {
+    const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(bitmap.width * scale)
+    canvas.height = Math.round(bitmap.height * scale)
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Image conversion failed.')
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.82))
+  } finally {
+    bitmap.close()
+  }
+  if (!blob) throw new Error('Image conversion failed.')
+
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Image reading failed.'))
+    reader.onerror = () => reject(new Error('Image reading failed.'))
+    reader.readAsDataURL(blob)
+  })
+}
+
 export default function OwnerMenuPage() {
-  const [restaurant, setRestaurant] = useState({ id: '', name: '', address: '', description: '' })
+  const [restaurant, setRestaurant] = useState({ id: '', name: '', address: '', description: '', featuredImageUrl: '' })
   const [items, setItems] = useState([])
   const [form, setForm] = useState(emptyItem)
   const [editingId, setEditingId] = useState('')
@@ -24,28 +53,28 @@ export default function OwnerMenuPage() {
 
   async function saveRestaurant(event) {
     event.preventDefault(); setError(''); setNotice('')
-    try { const { data } = await client.put('/api/restaurants/mine', restaurant); setRestaurant(data); setNotice('Restaurant details saved.') }
+    try {
+      const { data } = await client.put('/api/restaurants/mine', {
+        name: restaurant.name,
+        address: restaurant.address,
+        description: restaurant.description,
+        featuredImageUrl: restaurant.featuredImageUrl,
+      })
+      setRestaurant(data); setNotice('Restaurant details saved.')
+    }
     catch (e) { setError(message(e)) }
   }
 
   async function chooseImage(file) {
     if (!file) return
-    if (!file.type.startsWith('image/')) { setError('Choose an image file.'); return }
-    if (file.size > 8 * 1024 * 1024) { setError('Choose an image smaller than 8 MB.'); return }
-    try {
-      const bitmap = await createImageBitmap(file)
-      const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height))
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale)
-      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.82))
-      bitmap.close()
-      if (!blob) throw new Error('Image conversion failed')
-      const reader = new FileReader()
-      reader.onload = () => setForm(current => ({ ...current, imageUrl: reader.result }))
-      reader.readAsDataURL(blob)
-      setError('')
-    } catch { setError('Could not process this image. Try another file.') }
+    try { const imageUrl = await imageAsDataUrl(file); setForm(current => ({ ...current, imageUrl })); setError('') }
+    catch (e) { setError(e.message || 'Could not process this image. Try another file.') }
+  }
+
+  async function chooseFeaturedImage(file) {
+    if (!file) return
+    try { const featuredImageUrl = await imageAsDataUrl(file); setRestaurant(current => ({ ...current, featuredImageUrl })); setError('') }
+    catch (e) { setError(e.message || 'Could not process this image. Try another file.') }
   }
 
   async function saveItem(event) {
@@ -72,6 +101,11 @@ export default function OwnerMenuPage() {
       <label>Restaurant name<input required value={restaurant.name} onChange={e => setRestaurant({ ...restaurant, name: e.target.value })} /></label>
       <label>Address<input required value={restaurant.address} onChange={e => setRestaurant({ ...restaurant, address: e.target.value })} /></label>
       <label>Description<input value={restaurant.description || ''} onChange={e => setRestaurant({ ...restaurant, description: e.target.value })} /></label>
+      <label>Featured restaurant image<input type="file" accept="image/*" onChange={e => chooseFeaturedImage(e.target.files?.[0])} /></label>
+      {restaurant.featuredImageUrl && <div className="restaurant-featured-preview">
+        <img src={restaurant.featuredImageUrl} alt="Featured restaurant preview" />
+        <button type="button" className="button button-quiet" onClick={() => setRestaurant({ ...restaurant, featuredImageUrl: '' })}>Remove image</button>
+      </div>}
       <button className="button button-secondary">Save restaurant details</button>
     </form>
     <form className="panel form-grid" onSubmit={saveItem}><h2>{editingId ? 'Edit menu item' : 'Add a menu item'}</h2>

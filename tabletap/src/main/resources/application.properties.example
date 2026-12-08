@@ -8,10 +8,12 @@ app.reservation.reminder-lead-minutes=60
 app.reservation.reminder-poll-ms=60000
 app.resend.api-key=${RESEND_API_KEY:}
 app.resend.from=${RESEND_FROM:TableTap <onboarding@resend.dev>}
-app.payment.deposit-amount=${PAYMENT_DEPOSIT_AMOUNT:500.00}
 app.payment.enabled=${PAYMENT_ENABLED:false}
-app.paymongo.secret-key=${PAYMONGO_SECRET_KEY:}
-app.paymongo.webhook-secret=${PAYMONGO_WEBHOOK_SECRET:}
+app.payment.deposit-amount=${PAYMENT_DEPOSIT_AMOUNT:500.00}
+xendit.secret-key=${XENDIT_SECRET_KEY:}
+xendit.callback-token=${XENDIT_CALLBACK_TOKEN:}
+app.payment.success-url=${PAYMENT_SUCCESS_URL:http://localhost:5173/reservations?payment=success}
+app.payment.failure-url=${PAYMENT_FAILURE_URL:http://localhost:5173/reservations?payment=failed}
 
 # Use a random secret of at least 32 characters
 app.jwt.secret=<replace-with-a-random-secret-of-at-least-32-characters>
@@ -19,7 +21,7 @@ app.jwt.expiration-minutes=60
 # Create an administrator account to review restaurant owner applications.
 app.seed.admin-email=${ADMIN_EMAIL:}
 app.seed.admin-password=${ADMIN_PASSWORD:}
-app.cors.allowed-origin=http://localhost:5173
+app.cors.allowed-origin=http://localhost:5173,http://localhost:5174
 
 # Password reset links and Gmail SMTP delivery. Use a Google App Password as SMTP_PASSWORD.
 app.frontend-url=http://localhost:5173

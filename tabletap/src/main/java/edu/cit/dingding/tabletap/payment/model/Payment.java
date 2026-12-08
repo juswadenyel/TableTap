@@ -17,7 +17,7 @@ public class Payment {
     @Column(nullable = false, precision = 10, scale = 2) private BigDecimal amount;
     @Column(nullable = false) private String method = "HOSTED_CHECKOUT";
     @Enumerated(EnumType.STRING) @Column(nullable = false) private PaymentStatus status = PaymentStatus.PENDING;
-    @Column(name = "paymongo_reference") private String paymongoReference;
+    @Column(name = "paymongo_reference") private String gatewayReference;
     @Column(name = "checkout_session_id") private String checkoutSessionId;
     @Column(name = "checkout_url", length = 1000) private String checkoutUrl;
     private LocalDateTime paidAt;

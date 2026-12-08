@@ -83,6 +83,21 @@ class ReservationIntegrationTests {
         assertTrue(duplicate.getResponse().getContentAsString().contains("Table is no longer available"));
     }
 
+    @Test void dinerCannotBookAgainUntilTheirActiveReservationEnds() throws Exception {
+        MvcResult first = book(tokenA, date, LocalTime.of(18,0), 2);
+        assertEquals(201, first.getResponse().getStatus());
+        String id = JsonPath.read(first.getResponse().getContentAsString(), "$.reservationId");
+
+        MvcResult duplicate = book(tokenA, date, LocalTime.of(20,0), 2);
+        assertEquals(409, duplicate.getResponse().getStatus());
+        assertTrue(duplicate.getResponse().getContentAsString().contains("active reservation"));
+
+        mvc.perform(post("/api/reservations/" + id + "/cancel")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isNoContent());
+        assertEquals(201, book(tokenA, date, LocalTime.of(20,0), 2).getResponse().getStatus());
+    }
+
     @Test void dinerOwnershipModifyCancelAndCancelReleasesTable() throws Exception {
         var created = book(tokenA, date, LocalTime.of(18,0), 2);
         String id = JsonPath.read(created.getResponse().getContentAsString(), "$.reservationId");

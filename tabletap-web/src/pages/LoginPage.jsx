@@ -29,7 +29,10 @@ export default function LoginPage() {
       const account = await login(form)
       navigate(dashboardPath(account.role), { replace: true })
     } catch (requestError) {
-      const message = requestError.response?.data?.message || 'Invalid email or password'
+      const message = requestError.response?.data?.message
+        || (requestError.request
+          ? 'Unable to reach the TableTap server. Check that it is running and that this site is allowed by CORS.'
+          : 'Unable to send the sign-in request.')
       setError(message)
       if (message.toLowerCase().includes('verify your email')) setCanResend(true)
     } finally {

@@ -65,10 +65,13 @@ public class ReservationService {
     @Transactional
     public ReservationResponse create(UUID userId, ReservationRequest request) {
         validateDateTime(request.date(), request.time());
+        User user = users.findByIdForUpdate(userId).orElseThrow(() -> notFound("User not found"));
+        if (reservations.existsByUserUserIdAndStatusIn(userId, ACTIVE)) {
+            throw conflict("You already have an active reservation. Cancel or complete it before booking another.");
+        }
         RestaurantTable table = tables.findByIdForUpdate(request.tableId()).orElseThrow(() -> notFound("Table not found"));
         validateTable(table, request.partySize()); LocalTime end = request.time().plusMinutes(durationMinutes); if (!end.isAfter(request.time())) throw bad("Reservation slot must end before midnight");
         if (reservations.existsOverlap(table.getTableId(), request.date(), request.time(), end, ACTIVE, null)) throw conflict("Table is no longer available");
-        User user = users.findById(userId).orElseThrow(() -> notFound("User not found"));
         Reservation r = new Reservation(); r.setUser(user); r.setTable(table); r.setOwnerAccepted(false); r.setReservationDate(request.date());
         r.setStartTime(request.time()); r.setEndTime(end); r.setPartySize(request.partySize()); r = reservations.save(r);
         Payment payment = paymentsEnabled ? paymentService.createDeposit(r) : null;
@@ -87,7 +90,10 @@ public class ReservationService {
         Payment latest = payments.findByReservationReservationIdOrderByPaymentIdDesc(id).stream().findFirst().orElse(null);
         if (latest != null && latest.getStatus() == edu.cit.dingding.tabletap.payment.model.PaymentStatus.PAID) throw conflict("This deposit has already been paid");
         // An existing hosted checkout can safely be reopened to retry with another method.
-        if (latest != null && latest.getCheckoutUrl() != null && !latest.getCheckoutUrl().isBlank()) return ReservationResponse.from(reservation, latest);
+        if (latest != null && latest.getStatus() == edu.cit.dingding.tabletap.payment.model.PaymentStatus.PENDING
+                && latest.getCheckoutUrl() != null && !latest.getCheckoutUrl().isBlank()) {
+            return ReservationResponse.from(reservation, latest);
+        }
         Payment retry = paymentService.createDeposit(reservation);
         return ReservationResponse.from(reservation, retry);
     }
@@ -108,7 +114,7 @@ public class ReservationService {
         Reservation r = owned(userId, id);
         if (r.getStatus() != ReservationStatus.BOOKED) throw conflict("Only upcoming reservations can be cancelled");
         if (!LocalDateTime.of(r.getReservationDate(), r.getStartTime()).isAfter(LocalDateTime.now(BUSINESS_ZONE))) throw conflict("Reservation can only be cancelled before its start time");
-        r.setStatus(ReservationStatus.CANCELLED); r.setUpdatedAt(LocalDateTime.now()); paymentService.cancelPending(r.getReservationId());
+        r.setStatus(ReservationStatus.CANCELLED); r.setUpdatedAt(LocalDateTime.now());
         events.publishEvent(new ReservationEvent(r.getReservationId(), NotificationType.CHANGE_NOTICE));
     }
 

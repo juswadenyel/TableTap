@@ -17,6 +17,7 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID> 
             @Param("start") LocalTime start, @Param("end") LocalTime end,
             @Param("statuses") List<ReservationStatus> statuses, @Param("excludeId") UUID excludeId);
     List<Reservation> findByUserUserIdOrderByReservationDateDescStartTimeDesc(UUID userId);
+    boolean existsByUserUserIdAndStatusIn(UUID userId, List<ReservationStatus> statuses);
     List<Reservation> findByReservationDateOrderByStartTimeAsc(LocalDate date);
     List<Reservation> findByUserUserIdAndStatusAndReservationDateGreaterThanEqual(UUID userId, ReservationStatus status, LocalDate date);
     long countByReservationDateAndStatusIn(LocalDate date, List<ReservationStatus> statuses);

@@ -4,8 +4,40 @@ import client from '../api/client'
 
 export default function RestaurantsPage() {
   const [restaurants, setRestaurants] = useState([])
-  const [menus, setMenus] = useState({}); const [plans, setPlans] = useState({})
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  useEffect(() => { client.get('/api/restaurants').then(({ data }) => { setRestaurants(data); data.forEach((r) => { client.get(`/api/restaurants/${r.id}/menu`).then(({ data: items }) => setMenus((current) => ({ ...current, [r.id]: items }))).catch(() => {}); client.get(`/api/restaurants/${r.id}/floor-plan`).then(({ data: items }) => setPlans((current) => ({ ...current, [r.id]: items }))).catch(() => {}) }) }).catch(() => setError('Restaurants could not be loaded.')) }, [])
-  return <main className="page-shell"><section className="content-card"><p className="eyebrow">DISCOVER</p><h1>Restaurants</h1><p>Explore restaurants, check their menus and find their location.</p>{error && <p role="alert">{error}</p>}{restaurants.map((restaurant) => <article className="application-card" key={restaurant.id}><h2>{restaurant.name}</h2><p>{restaurant.address}</p>{restaurant.description && <p>{restaurant.description}</p>}<p><a target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(restaurant.address)}`}>View location</a></p><h3>Menu</h3>{(menus[restaurant.id] || []).map((item) => <div className="diner-menu-item" key={item.id}>{item.imageUrl && <img className="menu-photo" src={item.imageUrl} alt={item.name} />}<div><strong>{item.name} Ã‚Â· PHP {Number(item.price).toFixed(2)}</strong>{item.description && <p>{item.description}</p>}</div></div>)}{menus[restaurant.id]?.length === 0 && <p>Menu coming soon.</p>}<h3>Floor plan</h3>{(plans[restaurant.id] || []).map((plan) => <div className="public-floorplan" key={plan.id}><strong>{plan.name}</strong><div className="floor-grid public-floor-grid">{Array.from({ length: 48 }, (_, index) => { const x=index%8; const y=Math.floor(index/8); const table=plan.tables.find(item=>item.x===x&&item.y===y); return <div className="floor-cell" key={index}>{table && <span className={"floor-table table-shape-" + (table.shape || "SQUARE").toLowerCase()}>{table.tableNumber}<small>{table.capacity} seats</small></span>}</div> })}</div></div>)}{plans[restaurant.id]?.length === 0 && <p>Floor plan coming soon.</p>}<Link className="button button-primary" to={`/reserve?restaurantId=${restaurant.id}`}>Reserve a table</Link></article>)}</section></main>
+
+  useEffect(() => {
+    let active = true
+    client.get('/api/restaurants')
+      .then(({ data }) => { if (active) setRestaurants(data) })
+      .catch(() => { if (active) setError('Restaurants could not be loaded.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [])
+
+  return <main className="page-shell">
+    <header className="page-heading">
+      <span className="eyebrow">Discover</span>
+      <h1>Restaurants</h1>
+      <p>Find a place you love, explore its menu, and reserve a table.</p>
+    </header>
+    {error && <p className="inline-error" role="alert">{error}</p>}
+    {loading ? <p className="panel empty-state">Loading restaurants...</p>
+      : !restaurants.length && !error ? <p className="panel empty-state">No restaurants are available yet.</p>
+        : <section className="restaurant-grid" aria-label="Available restaurants">
+          {restaurants.map((restaurant) => <Link className="restaurant-card" to={`/restaurants/${restaurant.id}`} key={restaurant.id}>
+            {restaurant.featuredImageUrl
+              ? <img className="restaurant-card-image" src={restaurant.featuredImageUrl} alt={restaurant.name} />
+              : <div className="restaurant-card-placeholder" aria-hidden="true"><span>TableTap</span></div>}
+            <div className="restaurant-card-body">
+              <span className="eyebrow">Restaurant</span>
+              <h2>{restaurant.name}</h2>
+              <p>{restaurant.address}</p>
+              {restaurant.description && <p className="restaurant-card-description">{restaurant.description}</p>}
+              <span className="restaurant-card-link">View restaurant</span>
+            </div>
+          </Link>)}
+        </section>}
+  </main>
 }

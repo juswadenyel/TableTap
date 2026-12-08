@@ -56,6 +56,25 @@ class OwnerSignupTests {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"approve\":true}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
         assertEquals("OWNER", users.findByEmail(email).orElseThrow().getRole().name());
+
+        String featuredImageUrl = "https://example.com/restaurant.jpg";
+        MvcResult ownerLogin = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\"}"))
+                .andExpect(status().isOk()).andReturn();
+        String ownerToken = JsonPath.read(ownerLogin.getResponse().getContentAsString(), "$.token");
+        MvcResult restaurantUpdate = mvc.perform(put("/api/restaurants/mine").header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Test Bistro\",\"address\":\"1 Test Street\",\"description\":\"A test restaurant\",\"featuredImageUrl\":\"" + featuredImageUrl + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.featuredImageUrl").value(featuredImageUrl))
+                .andReturn();
+        String restaurantId = JsonPath.read(restaurantUpdate.getResponse().getContentAsString(), "$.id");
+        mvc.perform(get("/api/restaurants/" + restaurantId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.featuredImageUrl").value(featuredImageUrl));
+        mvc.perform(get("/api/restaurants"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].featuredImageUrl", org.hamcrest.Matchers.hasItem(featuredImageUrl)));
     }
 
     @Test void clientsCannotRequestPrivilegedRolesThroughRegistration() throws Exception {
