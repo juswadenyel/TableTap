@@ -53,7 +53,6 @@ class ReportIntegrationTests {
     @Test void ownerReportCountsBookingsNoShowsAndPeakHours() throws Exception {
         var first = reservations.create(dinerId, new ReservationRequest(date, LocalTime.of(17,0), 2, tableId));
         reservations.create(dinerId, new ReservationRequest(date, LocalTime.of(19,0), 2, tableId));
-        reservations.updateStatus(first.reservationId(), ReservationStatus.BOOKED);
         Reservation accepted = reservationRepository.findById(first.reservationId()).orElseThrow();
         LocalDate noShowDate = LocalDate.now(ZoneId.of("Asia/Manila")).minusDays(1);
         accepted.setReservationDate(noShowDate);

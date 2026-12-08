@@ -56,6 +56,24 @@ class OwnerSignupTests {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"approve\":true}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
         assertEquals("OWNER", users.findByEmail(email).orElseThrow().getRole().name());
+
+        MvcResult ownerLogin = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\"}"))
+                .andExpect(status().isOk()).andReturn();
+        String ownerToken = JsonPath.read(ownerLogin.getResponse().getContentAsString(), "$.token");
+        String featuredImage = "data:image/jpeg;base64,dGVzdA==";
+        MvcResult savedRestaurant = mvc.perform(put("/api/restaurants/mine").header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Test Bistro\",\"address\":\"1 Test Street\",\"description\":\"A test restaurant\",\"featuredImageUrl\":\"" + featuredImage + "\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.featuredImageUrl").value(featuredImage)).andReturn();
+        String restaurantId = JsonPath.read(savedRestaurant.getResponse().getContentAsString(), "$.id");
+        mvc.perform(get("/api/restaurants/" + restaurantId))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.featuredImageUrl").value(featuredImage));
+        MvcResult restaurantList = mvc.perform(get("/api/restaurants")).andExpect(status().isOk()).andReturn();
+        String restaurantListJson = restaurantList.getResponse().getContentAsString();
+        java.util.List<String> restaurantIds = JsonPath.read(restaurantListJson, "$[*].id");
+        int restaurantIndex = restaurantIds.indexOf(restaurantId);
+        assertEquals(featuredImage, JsonPath.read(restaurantListJson, "$[" + restaurantIndex + "].featuredImageUrl"));
     }
 
     @Test void clientsCannotRequestPrivilegedRolesThroughRegistration() throws Exception {

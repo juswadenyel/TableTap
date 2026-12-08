@@ -97,7 +97,7 @@ public class RestaurantTableService {
 
     public void deactivate(UUID id) {
         RestaurantTable table = findById(id);
-        if (reservations.hasFutureActive(id, List.of(ReservationStatus.BOOKED, ReservationStatus.SEATED), LocalDate.now(java.time.ZoneId.of("Asia/Manila")), LocalTime.now(java.time.ZoneId.of("Asia/Manila")))) {
+        if (reservations.hasFutureActive(id, List.of(ReservationStatus.PENDING_PAYMENT, ReservationStatus.BOOKED, ReservationStatus.SEATED), LocalDate.now(java.time.ZoneId.of("Asia/Manila")), LocalTime.now(java.time.ZoneId.of("Asia/Manila")))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Table has future active reservations");
         }
         table.setActive(false);

@@ -29,6 +29,7 @@ import java.util.UUID;
 @Service
 public class ReservationService {
     private static final List<ReservationStatus> ACTIVE = List.of(ReservationStatus.BOOKED, ReservationStatus.SEATED);
+    private static final List<ReservationStatus> BUSY = List.of(ReservationStatus.PENDING_PAYMENT, ReservationStatus.BOOKED, ReservationStatus.SEATED);
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Manila");
     private final ReservationRepository reservations;
     private final RestaurantTableRepository tables;
@@ -57,7 +58,7 @@ public class ReservationService {
         LocalTime end = time.plusMinutes(durationMinutes);
         if (!end.isAfter(time)) throw bad("Reservation slot must end before midnight");
         return (restaurantId == null ? tables.findByActiveTrue() : tables.findByFloorPlanRestaurantIdAndActiveTrue(restaurantId)).stream().filter(t -> t.getCapacity() >= partySize)
-                .filter(t -> !reservations.existsOverlap(t.getTableId(), date, time, end, ACTIVE, null))
+                .filter(t -> !reservations.existsOverlap(t.getTableId(), date, time, end, BUSY, null))
                 .sorted(java.util.Comparator.comparingInt(RestaurantTable::getCapacity))
                 .map(t -> new TableOption(t.getTableId(), t.getTableNumber(), t.getCapacity())).toList();
     }
@@ -67,9 +68,11 @@ public class ReservationService {
         validateDateTime(request.date(), request.time());
         RestaurantTable table = tables.findByIdForUpdate(request.tableId()).orElseThrow(() -> notFound("Table not found"));
         validateTable(table, request.partySize()); LocalTime end = request.time().plusMinutes(durationMinutes); if (!end.isAfter(request.time())) throw bad("Reservation slot must end before midnight");
-        if (reservations.existsOverlap(table.getTableId(), request.date(), request.time(), end, ACTIVE, null)) throw conflict("Table is no longer available");
+        if (reservations.existsOverlap(table.getTableId(), request.date(), request.time(), end, BUSY, null)) throw conflict("Table is no longer available");
         User user = users.findById(userId).orElseThrow(() -> notFound("User not found"));
-        Reservation r = new Reservation(); r.setUser(user); r.setTable(table); r.setOwnerAccepted(false); r.setReservationDate(request.date());
+        Reservation r = new Reservation(); r.setUser(user); r.setTable(table);
+        r.setStatus(paymentsEnabled ? ReservationStatus.PENDING_PAYMENT : ReservationStatus.BOOKED);
+        r.setReservationDate(request.date());
         r.setStartTime(request.time()); r.setEndTime(end); r.setPartySize(request.partySize()); r = reservations.save(r);
         Payment payment = paymentsEnabled ? paymentService.createDeposit(r) : null;
         events.publishEvent(new ReservationEvent(r.getReservationId(), NotificationType.CONFIRMATION)); return ReservationResponse.from(r, payment);
@@ -82,7 +85,7 @@ public class ReservationService {
     public ReservationResponse retryDeposit(UUID userId, UUID id) {
         if (!paymentsEnabled) throw conflict("Online deposits are currently disabled");
         Reservation reservation = owned(userId, id);
-        if (reservation.getStatus() != ReservationStatus.BOOKED || !Boolean.TRUE.equals(reservation.getOwnerAccepted())) throw conflict("Only accepted reservations can be paid");
+        if (reservation.getStatus() != ReservationStatus.PENDING_PAYMENT) throw conflict("Only reservations awaiting a deposit can be paid");
         if (!LocalDateTime.of(reservation.getReservationDate(), reservation.getStartTime()).isAfter(LocalDateTime.now(BUSINESS_ZONE))) throw conflict("This reservation has already started");
         Payment latest = payments.findByReservationReservationIdOrderByPaymentIdDesc(id).stream().findFirst().orElse(null);
         if (latest != null && latest.getStatus() == edu.cit.dingding.tabletap.payment.model.PaymentStatus.PAID) throw conflict("This deposit has already been paid");
@@ -95,10 +98,10 @@ public class ReservationService {
     @Transactional
     public ReservationResponse modify(UUID userId, UUID id, ReservationUpdateRequest request) {
         validateDateTime(request.date(), request.time()); Reservation r = owned(userId, id);
-        if (r.getStatus() != ReservationStatus.BOOKED) throw conflict("Only upcoming reservations can be modified");
+        if (r.getStatus() != ReservationStatus.BOOKED && r.getStatus() != ReservationStatus.PENDING_PAYMENT) throw conflict("Only upcoming reservations can be modified");
         RestaurantTable table = tables.findByIdForUpdate(r.getTable().getTableId()).orElseThrow(() -> notFound("Table not found")); validateTable(table, request.partySize());
         LocalTime end = request.time().plusMinutes(durationMinutes); if (!end.isAfter(request.time())) throw bad("Reservation slot must end before midnight");
-        if (reservations.existsOverlap(table.getTableId(), request.date(), request.time(), end, ACTIVE, id)) throw conflict("Table is no longer available");
+        if (reservations.existsOverlap(table.getTableId(), request.date(), request.time(), end, BUSY, id)) throw conflict("Table is no longer available");
         r.setTable(table); r.setReservationDate(request.date()); r.setStartTime(request.time()); r.setEndTime(end); r.setPartySize(request.partySize()); r.setUpdatedAt(LocalDateTime.now());
         r = reservations.save(r); events.publishEvent(new ReservationEvent(r.getReservationId(), NotificationType.CHANGE_NOTICE)); return response(r);
     }
@@ -106,30 +109,31 @@ public class ReservationService {
     @Transactional
     public void cancel(UUID userId, UUID id) {
         Reservation r = owned(userId, id);
-        if (r.getStatus() != ReservationStatus.BOOKED) throw conflict("Only upcoming reservations can be cancelled");
+        if (r.getStatus() != ReservationStatus.BOOKED && r.getStatus() != ReservationStatus.PENDING_PAYMENT) throw conflict("Only upcoming reservations can be cancelled");
         if (!LocalDateTime.of(r.getReservationDate(), r.getStartTime()).isAfter(LocalDateTime.now(BUSINESS_ZONE))) throw conflict("Reservation can only be cancelled before its start time");
         r.setStatus(ReservationStatus.CANCELLED); r.setUpdatedAt(LocalDateTime.now());
         events.publishEvent(new ReservationEvent(r.getReservationId(), NotificationType.CHANGE_NOTICE));
     }
 
     @Transactional(readOnly = true)
-    public List<ReservationResponse> daily(LocalDate date) { return reservations.findByReservationDateOrderByStartTimeAsc(date).stream().map(this::response).toList(); }
+    public List<ReservationResponse> daily(LocalDate date, UUID ownerId) {
+        List<Reservation> dailyReservations = ownerId == null
+                ? reservations.findByReservationDateOrderByStartTimeAsc(date)
+                : reservations.findByReservationDateAndRestaurantOwnerOrderByStartTimeAsc(date, ownerId);
+        return dailyReservations.stream().map(this::response).toList();
+    }
 
     @Transactional
     public ReservationResponse updateStatus(UUID id, ReservationStatus target) {
-        Reservation r = reservations.findById(id).orElseThrow(() -> notFound("Reservation not found")); boolean awaitingAcceptance = awaitingAcceptance(r); boolean valid =
-                (awaitingAcceptance && (target == ReservationStatus.BOOKED || target == ReservationStatus.CANCELLED)) ||
-                (!awaitingAcceptance && r.getStatus() == ReservationStatus.BOOKED && (target == ReservationStatus.SEATED || target == ReservationStatus.NO_SHOW || target == ReservationStatus.CANCELLED)) ||
+        Reservation r = reservations.findById(id).orElseThrow(() -> notFound("Reservation not found")); boolean valid =
+                (r.getStatus() == ReservationStatus.BOOKED && (target == ReservationStatus.SEATED || target == ReservationStatus.NO_SHOW || target == ReservationStatus.CANCELLED)) ||
                 (r.getStatus() == ReservationStatus.SEATED && target == ReservationStatus.COMPLETED);
         if (!valid) throw conflict("Invalid reservation status transition");
         LocalDateTime startsAt = LocalDateTime.of(r.getReservationDate(), r.getStartTime());
         if (target == ReservationStatus.NO_SHOW && startsAt.plusMinutes(20).isAfter(LocalDateTime.now(BUSINESS_ZONE))) throw conflict("A diner can only be marked no-show 20 minutes after the reservation time");
-        if (awaitingAcceptance && target == ReservationStatus.BOOKED) r.setOwnerAccepted(true);
-        if (awaitingAcceptance && target == ReservationStatus.CANCELLED) r.setOwnerAccepted(false);
         if (target == ReservationStatus.SEATED && !startsAt.plusMinutes(20).isAfter(LocalDateTime.now(BUSINESS_ZONE))) throw conflict("The 20-minute arrival window has passed; this reservation is being marked no-show");
-        if (awaitingAcceptance && target == ReservationStatus.BOOKED && !startsAt.isAfter(LocalDateTime.now(BUSINESS_ZONE))) throw conflict("This reservation request has already started");
         r.setStatus(target); r.setUpdatedAt(LocalDateTime.now(BUSINESS_ZONE));
-        if (target == ReservationStatus.BOOKED || target == ReservationStatus.CANCELLED) events.publishEvent(new ReservationEvent(r.getReservationId(), NotificationType.CHANGE_NOTICE));
+        if (target == ReservationStatus.CANCELLED) events.publishEvent(new ReservationEvent(r.getReservationId(), NotificationType.CHANGE_NOTICE));
         return response(r);
     }
 
@@ -140,10 +144,6 @@ public class ReservationService {
         due.forEach(r -> { r.setStatus(ReservationStatus.NO_SHOW); r.setUpdatedAt(LocalDateTime.now(BUSINESS_ZONE)); });
         reservations.saveAll(due);
         return due.size();
-    }
-
-    private boolean awaitingAcceptance(Reservation reservation) {
-        return reservation.getStatus() == ReservationStatus.BOOKED && Boolean.FALSE.equals(reservation.getOwnerAccepted());
     }
 
     @Transactional(readOnly = true)

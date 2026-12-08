@@ -3,7 +3,8 @@ import { Navigate, Outlet } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 
 export function dashboardPath(role) {
-  return role ? `/${role.toLowerCase()}` : '/login'
+  if (!role) return '/login'
+  return role === 'DINER' ? '/restaurants' : `/${role.toLowerCase()}`
 }
 
 export default function ProtectedRoute({ role }) {

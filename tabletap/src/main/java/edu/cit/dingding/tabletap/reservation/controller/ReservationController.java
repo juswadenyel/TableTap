@@ -5,6 +5,7 @@ import edu.cit.dingding.tabletap.reservation.dto.ReservationResponse;
 import edu.cit.dingding.tabletap.reservation.dto.ReservationUpdateRequest;
 import edu.cit.dingding.tabletap.reservation.model.ReservationStatus;
 import edu.cit.dingding.tabletap.reservation.service.ReservationService;
+import edu.cit.dingding.tabletap.user.model.Role;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -40,7 +41,12 @@ public class ReservationController {
     @PostMapping("/reservations/{id}/cancel") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { service.cancel(UUID.fromString(jwt.getSubject()), id); }
     @GetMapping("/reservations")
-    public List<ReservationResponse> daily(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) { return service.daily(date); }
+    public List<ReservationResponse> daily(@AuthenticationPrincipal Jwt jwt, @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        String role = jwt.getClaimAsString("role");
+        if (Role.OWNER.name().equals(role)) return service.daily(date, UUID.fromString(jwt.getSubject()));
+        if (Role.STAFF.name().equals(role)) return service.daily(date, null);
+        throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "Forbidden");
+    }
     @PatchMapping("/reservations/{id}/status")
     public ReservationResponse updateStatus(@PathVariable UUID id, @Valid @RequestBody StatusRequest request) { return service.updateStatus(id, request.status()); }
     public record StatusRequest(@NotNull ReservationStatus status) {}

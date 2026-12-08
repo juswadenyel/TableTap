@@ -14,5 +14,6 @@ public class Restaurant {
     @Column(nullable=false) private String name;
     @Column(nullable=false, length=1000) private String address;
     @Column(length=2000) private String description;
+    @Column(columnDefinition="TEXT") private String featuredImageUrl;
     @Column(nullable=false) private boolean active=true;
 }

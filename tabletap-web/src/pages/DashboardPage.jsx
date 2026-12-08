@@ -9,9 +9,19 @@ const dashboardCopy = {
   OWNER: { eyebrow: 'Restaurant overview', title: 'Your floor, at a glance.' },
 }
 const dashboardActions = {
-  DINER: [{ label: 'Reserve a table', path: '/reserve' }, { label: 'View my reservations', path: '/reservations' }],
-  STAFF: [{ label: "Today's reservations", path: '/today' }],
-  OWNER: [{ label: "Today's reservations", path: '/today' }, { label: 'Reservation reports', path: '/reports' }, { label: 'Manage tables', path: '/tables' }, { label: 'Edit floor plan', path: '/floor-plan' }],
+  DINER: [
+    { label: 'Reserve a table', description: 'Find a place for your next meal.', path: '/reserve' },
+    { label: 'View my reservations', description: 'Review and manage upcoming visits.', path: '/reservations' },
+  ],
+  STAFF: [
+    { label: "Today's reservations", description: 'Keep service moving throughout the shift.', path: '/today' },
+  ],
+  OWNER: [
+    { label: "Today's reservations", description: 'Manage arrivals and keep the floor on track.', path: '/today' },
+    { label: 'Reservation reports', description: 'Understand booking trends and busy hours.', path: '/reports' },
+    { label: 'Manage tables', description: 'Update table capacity and availability.', path: '/tables' },
+    { label: 'Edit floor plan', description: 'Arrange tables to match your dining room.', path: '/floor-plan' },
+  ],
 }
 
 export default function DashboardPage({ role }) {
@@ -43,7 +53,14 @@ export default function DashboardPage({ role }) {
         <div className="section-heading"><div><span className="eyebrow">At your fingertips</span><h2>What you can do</h2></div><span className="role-pill">{role}</span></div>
         {error && <p className="form-alert" role="alert">{error}</p>}
         {!dashboard && !error && <p className="muted">Loading your dashboard…</p>}
-        {dashboard && <><div className="metric-grid">{Object.entries(dashboard.metrics || {}).map(([key, value]) => <article className="metric-card" key={key}><strong>{value}</strong><span>{key.replace(/([A-Z])/g, ' $1')}</span></article>)}</div><div className="dashboard-actions">{dashboardActions[role].map((action) => <Link className="button button-secondary" key={action.path} to={action.path}>{action.label}</Link>)}</div></>}
+        {dashboard && <>
+          <div className="metric-grid">{Object.entries(dashboard.metrics || {}).map(([key, value]) => <article className="metric-card" key={key}><strong>{value}</strong><span>{key.replace(/([A-Z])/g, ' $1')}</span></article>)}</div>
+          <div className="dashboard-actions">{dashboardActions[role].map((action, index) => <Link className="dashboard-action-card" key={action.path} to={action.path}>
+            <span className="dashboard-action-number">{String(index + 1).padStart(2, '0')}</span>
+            <span className="dashboard-action-copy"><strong>{action.label}</strong><small>{action.description}</small></span>
+            <span className="dashboard-action-arrow" aria-hidden="true">→</span>
+          </Link>)}</div>
+        </>}
       </section>
     </main>
   )

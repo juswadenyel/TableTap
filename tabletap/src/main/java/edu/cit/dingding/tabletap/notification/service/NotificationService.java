@@ -5,6 +5,7 @@ import edu.cit.dingding.tabletap.notification.model.NotificationStatus;
 import edu.cit.dingding.tabletap.notification.model.NotificationType;
 import edu.cit.dingding.tabletap.notification.repository.EmailNotificationRepository;
 import edu.cit.dingding.tabletap.reservation.model.Reservation;
+import edu.cit.dingding.tabletap.reservation.model.ReservationStatus;
 import edu.cit.dingding.tabletap.reservation.repository.ReservationRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,10 +47,11 @@ public class NotificationService {
         Reservation reservation = reservations.findById(reservationId).orElse(null); if (reservation == null) return;
         EmailNotification record = new EmailNotification(); record.setReservation(reservation); record.setType(type);
         try {
-            boolean pendingAcceptance = reservation.getStatus() == edu.cit.dingding.tabletap.reservation.model.ReservationStatus.BOOKED && Boolean.FALSE.equals(reservation.getOwnerAccepted());
-            String subject = type == NotificationType.CONFIRMATION && pendingAcceptance ? "TableTap reservation request received" : switch (type) { case CONFIRMATION -> "TableTap reservation confirmation"; case CHANGE_NOTICE -> "Your TableTap reservation changed"; case REMINDER -> "Your TableTap reservation is coming up"; };
-            String statusMessage = pendingAcceptance ? "is waiting for the restaurant to accept your request" : "is " + reservation.getStatus().name().toLowerCase().replace('_', ' ');
-            String body = "<p>Hello " + escape(reservation.getUser().getFullName()) + ",</p><p>Your reservation for " + reservation.getReservationDate() + " at " + reservation.getStartTime() + " at table " + escape(reservation.getTable().getTableNumber()) + " " + statusMessage + ".</p>";
+            boolean pendingPayment = reservation.getStatus() == ReservationStatus.PENDING_PAYMENT;
+            String subject = type == NotificationType.CONFIRMATION && pendingPayment ? "TableTap deposit payment required" : switch (type) { case CONFIRMATION -> "TableTap reservation confirmation"; case CHANGE_NOTICE -> "Your TableTap reservation changed"; case REMINDER -> "Your TableTap reservation is coming up"; };
+            String statusMessage = pendingPayment ? "is waiting for deposit payment" : "is " + reservation.getStatus().name().toLowerCase().replace('_', ' ');
+            String nextStep = pendingPayment ? "<p>Complete your deposit in My Reservations to confirm your table.</p>" : "";
+            String body = "<p>Hello " + escape(reservation.getUser().getFullName()) + ",</p><p>Your reservation for " + reservation.getReservationDate() + " at " + reservation.getStartTime() + " at table " + escape(reservation.getTable().getTableNumber()) + " " + statusMessage + ".</p>" + nextStep;
             if (apiKey.isBlank()) {
                 if (environment.acceptsProfiles(org.springframework.core.env.Profiles.of("dev"))) {
                     log.info("Development reservation email to {}: {} — {}", reservation.getUser().getEmail(), subject, body);

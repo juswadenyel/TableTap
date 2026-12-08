@@ -16,6 +16,7 @@ public interface RestaurantTableRepository extends JpaRepository<RestaurantTable
     List<RestaurantTable> findByActiveTrue();
 
     List<RestaurantTable> findByFloorPlanFloorPlanIdAndActiveTrue(UUID floorPlanId);
+    boolean existsByFloorPlanFloorPlanId(UUID floorPlanId);
 
     List<RestaurantTable> findByFloorPlanRestaurantIdAndActiveTrue(UUID restaurantId);
 

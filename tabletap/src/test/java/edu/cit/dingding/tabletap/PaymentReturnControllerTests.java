@@ -6,6 +6,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.UUID;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -20,9 +22,12 @@ class PaymentReturnControllerTests {
 
     @Test
     void successStatusRedirectsWithoutAuthentication() throws Exception {
-        mvc.perform(get("/api/payments/return").param("status", "success"))
+        UUID reservationId = UUID.randomUUID();
+        mvc.perform(get("/api/payments/return")
+                        .param("status", "success")
+                        .param("reservationId", reservationId.toString()))
                 .andExpect(status().isFound())
-                .andExpect(redirectedUrl("http://localhost:5173/reservations?payment=success"));
+                .andExpect(redirectedUrl("http://localhost:5173/reservations?payment=success&reservationId=" + reservationId));
     }
 
     @Test
