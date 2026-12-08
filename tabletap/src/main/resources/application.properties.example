@@ -12,8 +12,9 @@ app.payment.deposit-amount=${PAYMENT_DEPOSIT_AMOUNT:500.00}
 app.payment.enabled=${PAYMENT_ENABLED:false}
 xendit.secret-key=${XENDIT_SECRET_KEY:}
 xendit.callback-token=${XENDIT_CALLBACK_TOKEN:}
-app.payment.success-url=${PAYMENT_SUCCESS_URL:https://example.com/reservations?payment=success}
-app.payment.failure-url=${PAYMENT_FAILURE_URL:https://example.com/reservations?payment=failed}
+# Xendit requires HTTPS return URLs; expose this backend route with a public tunnel when testing locally.
+app.payment.success-url=${PAYMENT_SUCCESS_URL:https://example.com/api/payments/return?status=success}
+app.payment.failure-url=${PAYMENT_FAILURE_URL:https://example.com/api/payments/return?status=failed}
 
 # Use a random secret of at least 32 characters
 app.jwt.secret=<replace-with-a-random-secret-of-at-least-32-characters>
