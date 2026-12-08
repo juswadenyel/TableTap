@@ -114,7 +114,6 @@ export function ReservationsPage() {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [paymentNotice, setPaymentNotice] = useState('')
   const [paymentDialog, setPaymentDialog] = useState('')
   const [paymentReservationId, setPaymentReservationId] = useState('')
   const [busy, setBusy] = useState('')
@@ -132,7 +131,10 @@ export function ReservationsPage() {
       setPaymentDialog('verifying')
       setPaymentReservationId(searchParams.get('reservationId') || '')
     }
-    if (payment === 'failed') setPaymentNotice('Payment was not completed. You can try again.')
+    if (payment === 'failed') {
+      setPaymentDialog('failed')
+      setPaymentReservationId('')
+    }
     if (payment !== null) {
       const cleanParams = new URLSearchParams(searchParams)
       cleanParams.delete('payment')
@@ -210,7 +212,6 @@ export function ReservationsPage() {
   if (loading) return <main className="content-page"><p>Loading reservations...</p></main>
   return <main className="content-page">
     <header className="page-heading"><span className="eyebrow">Your account</span><h1>My reservations</h1></header>
-    {paymentNotice && <p className="notice" role="status">{paymentNotice}</p>}
     {error && <p className="inline-error" role="alert">{error}</p>}
     {!items.length && !error && <section className="panel empty-state">You don't have any reservations yet.</section>}
     <div className="reservation-list">{items.map(item => {
@@ -247,14 +248,24 @@ export function ReservationsPage() {
       {paymentDialog && <div className="dialog-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setPaymentDialog('') }}>
         <section className="confirm-dialog payment-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="payment-dialog-title" aria-describedby="payment-dialog-description">
           <span className="eyebrow">Deposit payment</span>
-          <h2 id="payment-dialog-title">{paymentDialog === 'confirmed' ? 'Payment confirmed' : paymentDialog === 'verifying' ? 'Confirming your payment' : 'Payment received'}</h2>
-          <p id="payment-dialog-description">{paymentDialog === 'confirmed'
-            ? 'Your deposit is confirmed. Returning you to My Reservations.'
-            : paymentDialog === 'verifying'
-              ? 'We are checking the payment confirmation. This may take a few moments.'
-              : 'Your payment is still being verified. Check the payment status below in My Reservations.'}</p>
+          <h2 id="payment-dialog-title">{paymentDialog === 'failed'
+            ? 'Payment not completed'
+            : paymentDialog === 'confirmed'
+              ? 'Payment confirmed'
+              : paymentDialog === 'verifying'
+                ? 'Confirming your payment'
+                : 'Payment received'}</h2>
+          <p id="payment-dialog-description">{paymentDialog === 'failed'
+            ? 'Your payment was not completed. You can try again from My Reservations.'
+            : paymentDialog === 'confirmed'
+              ? 'Your deposit is confirmed. Returning you to My Reservations.'
+              : paymentDialog === 'verifying'
+                ? 'We are checking the payment confirmation. This may take a few moments.'
+                : 'Your payment is still being verified. Check the payment status below in My Reservations.'}</p>
           <div className="confirm-dialog-actions">
-            <button type="button" className="button button-primary" onClick={() => setPaymentDialog('')}>Continue to My Reservations</button>
+            <button type="button" className="button button-primary" onClick={() => setPaymentDialog('')}>
+              {paymentDialog === 'failed' ? 'Close' : 'Continue to My Reservations'}
+            </button>
           </div>
         </section>
       </div>}
