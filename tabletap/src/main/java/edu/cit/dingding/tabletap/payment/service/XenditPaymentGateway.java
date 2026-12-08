@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.math.BigDecimal;
 import java.util.Map;
@@ -27,7 +28,7 @@ public class XenditPaymentGateway {
         this.failureUrl = failureUrl;
     }
 
-    public CheckoutSession createCheckout(BigDecimal amount, UUID paymentId) {
+    public CheckoutSession createCheckout(BigDecimal amount, UUID paymentId, UUID reservationId) {
         if (secretKey.isBlank()) throw new IllegalStateException("Xendit secret key is not configured");
 
         Map<String, Object> request = Map.ofEntries(
@@ -41,7 +42,8 @@ public class XenditPaymentGateway {
                 Map.entry("allow_save_payment_method", "DISABLED"),
                 Map.entry("locale", "en"),
                 Map.entry("description", "TableTap reservation deposit"),
-                Map.entry("success_return_url", successUrl),
+                Map.entry("success_return_url", UriComponentsBuilder.fromUriString(successUrl)
+                        .queryParam("reservationId", reservationId).build().toUriString()),
                 Map.entry("cancel_return_url", failureUrl));
 
         JsonNode response = client.post().uri("/sessions")

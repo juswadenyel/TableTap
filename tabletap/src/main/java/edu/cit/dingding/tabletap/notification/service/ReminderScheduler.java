@@ -29,7 +29,6 @@ public class ReminderScheduler {
         LocalDateTime now = LocalDateTime.now(java.time.ZoneId.of("Asia/Manila")), deadline = now.plusMinutes(leadMinutes);
         for (LocalDate date = now.toLocalDate(); !date.isAfter(deadline.toLocalDate()); date = date.plusDays(1)) {
             for (var reservation : reservations.findByReservationDateAndStatusIn(date, List.of(ReservationStatus.BOOKED, ReservationStatus.SEATED))) {
-                if (reservation.getStatus() == ReservationStatus.BOOKED && Boolean.FALSE.equals(reservation.getOwnerAccepted())) continue;
                 LocalDateTime start = LocalDateTime.of(reservation.getReservationDate(), reservation.getStartTime());
                 if (start.isAfter(now) && !start.isAfter(deadline) && !notifications.existsByReservationReservationIdAndType(reservation.getReservationId(), NotificationType.REMINDER)) {
                     service.send(reservation.getReservationId(), NotificationType.REMINDER);

@@ -10,7 +10,9 @@ import edu.cit.dingding.tabletap.payment.model.Payment;
 import edu.cit.dingding.tabletap.payment.model.PaymentStatus;
 import edu.cit.dingding.tabletap.payment.repository.PaymentRepository;
 import edu.cit.dingding.tabletap.reservation.repository.ReservationRepository;
+import edu.cit.dingding.tabletap.reservation.model.ReservationStatus;
 import edu.cit.dingding.tabletap.reservation.service.ReservationService;
+import edu.cit.dingding.tabletap.user.model.Role;
 import edu.cit.dingding.tabletap.user.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,6 +45,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -119,6 +122,26 @@ class PaymentIntegrationTests {
     }
 
     @Test
+    void staffCannotAcceptOrDeclineReservationsAwaitingPayment() throws Exception {
+        UUID reservationId = bookWithCheckout();
+        var staff = users.createWithRole("Payment Staff", "payment-staff-" + UUID.randomUUID() + "@example.com",
+                "password123", Role.STAFF);
+        String staffToken = tokens.createToken(staff);
+
+        mvc.perform(patch("/api/reservations/" + reservationId + "/status")
+                        .header("Authorization", "Bearer " + staffToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"BOOKED\"}"))
+                .andExpect(status().isConflict());
+        mvc.perform(patch("/api/reservations/" + reservationId + "/status")
+                        .header("Authorization", "Bearer " + staffToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"CANCELLED\"}"))
+                .andExpect(status().isConflict());
+        assertEquals(ReservationStatus.PENDING_PAYMENT, reservations.findById(reservationId).orElseThrow().getStatus());
+    }
+
+    @Test
     void completedSessionWebhookPaysAndDoesNotRequireJwt() throws Exception {
         UUID reservationId = bookWithCheckout();
         Payment payment = paymentFor(reservationId);
@@ -133,6 +156,7 @@ class PaymentIntegrationTests {
         Payment paid = payments.findById(payment.getPaymentId()).orElseThrow();
         assertEquals(PaymentStatus.PAID, paid.getStatus());
         assertNotNull(paid.getPaidAt());
+        assertEquals(ReservationStatus.BOOKED, reservations.findById(reservationId).orElseThrow().getStatus());
         postWebhook("{\"event\":\"unknown.event\",\"data\":{}}");
         assertEquals(PaymentStatus.PAID, payments.findById(payment.getPaymentId()).orElseThrow().getStatus());
     }
@@ -198,6 +222,7 @@ class PaymentIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(reservationRequest()))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING_PAYMENT"))
                 .andExpect(jsonPath("$.paymentStatus").value("PENDING"))
                 .andExpect(jsonPath("$.paymentUrl").doesNotExist())
                 .andExpect(jsonPath("$.paymentMessage").value("Deposit checkout could not be created. Please retry payment."))
@@ -221,6 +246,7 @@ class PaymentIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(reservationRequest()))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING_PAYMENT"))
                 .andExpect(jsonPath("$.paymentStatus").value("PENDING"))
                 .andExpect(jsonPath("$.paymentMessage").value("Deposit checkout could not be created. Please retry payment."))
                 .andReturn();
@@ -247,6 +273,7 @@ class PaymentIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(reservationRequest()))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING_PAYMENT"))
                 .andExpect(jsonPath("$.paymentStatus").value("PENDING"))
                 .andExpect(jsonPath("$.paymentUrl").value(PAYMENT_URL))
                 .andReturn();
@@ -290,7 +317,6 @@ class PaymentIntegrationTests {
                                   "currency": "PHP",
                                   "country": "PH",
                                   "capture_method": "AUTOMATIC",
-                                  "success_return_url": "https://tabletap.example/success",
                                   "cancel_return_url": "https://tabletap.example/failure"
                                 }
                                 """, false))
@@ -301,7 +327,11 @@ class PaymentIntegrationTests {
                         throw new AssertionError("Expected a mock HTTP request");
                     }
                     UUID referenceId = UUID.fromString(JsonPath.read(mockRequest.getBodyAsString(), "$.reference_id"));
-                    assertEquals(referenceId, payments.findById(referenceId).orElseThrow().getPaymentId());
+                    Payment payment = payments.findById(referenceId).orElseThrow();
+                    assertEquals(referenceId, payment.getPaymentId());
+                    String successReturnUrl = JsonPath.read(mockRequest.getBodyAsString(), "$.success_return_url");
+                    assertTrue(successReturnUrl.startsWith("https://tabletap.example/success?reservationId="));
+                    assertTrue(successReturnUrl.contains(payment.getReservation().getReservationId().toString()));
                 })
                 .andRespond(withSuccess("""
                         {"payment_session_id":"%s","payment_link_url":"%s"}

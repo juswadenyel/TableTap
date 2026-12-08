@@ -5,13 +5,14 @@ const message = error => error.response?.data?.message || 'Could not save restau
 const emptyItem = { name: '', description: '', price: '', imageUrl: '' }
 
 export default function OwnerMenuPage() {
-  const [restaurant, setRestaurant] = useState({ id: '', name: '', address: '', description: '' })
+  const [restaurant, setRestaurant] = useState({ id: '', name: '', address: '', description: '', featuredImageUrl: '' })
   const [items, setItems] = useState([])
   const [form, setForm] = useState(emptyItem)
   const [editingId, setEditingId] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [processingImage, setProcessingImage] = useState(false)
 
   async function load() {
     try {
@@ -28,10 +29,11 @@ export default function OwnerMenuPage() {
     catch (e) { setError(message(e)) }
   }
 
-  async function chooseImage(file) {
+  async function chooseImage(file, target = 'menu') {
     if (!file) return
     if (!file.type.startsWith('image/')) { setError('Choose an image file.'); return }
     if (file.size > 8 * 1024 * 1024) { setError('Choose an image smaller than 8 MB.'); return }
+    setProcessingImage(true)
     try {
       const bitmap = await createImageBitmap(file)
       const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height))
@@ -41,11 +43,17 @@ export default function OwnerMenuPage() {
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.82))
       bitmap.close()
       if (!blob) throw new Error('Image conversion failed')
-      const reader = new FileReader()
-      reader.onload = () => setForm(current => ({ ...current, imageUrl: reader.result }))
-      reader.readAsDataURL(blob)
+      const imageUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result)
+        reader.onerror = () => reject(reader.error || new Error('Image reading failed'))
+        reader.readAsDataURL(blob)
+      })
+      if (target === 'restaurant') setRestaurant(current => ({ ...current, featuredImageUrl: imageUrl }))
+      else setForm(current => ({ ...current, imageUrl }))
       setError('')
     } catch { setError('Could not process this image. Try another file.') }
+    finally { setProcessingImage(false) }
   }
 
   async function saveItem(event) {
@@ -72,16 +80,20 @@ export default function OwnerMenuPage() {
       <label>Restaurant name<input required value={restaurant.name} onChange={e => setRestaurant({ ...restaurant, name: e.target.value })} /></label>
       <label>Address<input required value={restaurant.address} onChange={e => setRestaurant({ ...restaurant, address: e.target.value })} /></label>
       <label>Description<input value={restaurant.description || ''} onChange={e => setRestaurant({ ...restaurant, description: e.target.value })} /></label>
-      <button className="button button-secondary">Save restaurant details</button>
+      <label>Upload featured restaurant image<input type="file" accept="image/*" disabled={processingImage} onChange={e => chooseImage(e.target.files?.[0], 'restaurant')} /></label>
+      <label>Or paste an image URL <span className="optional">Optional</span><input type="url" value={(restaurant.featuredImageUrl || '').startsWith('data:') ? '' : restaurant.featuredImageUrl || ''} onChange={e => setRestaurant({ ...restaurant, featuredImageUrl: e.target.value })} placeholder="https://…" /></label>
+      {restaurant.featuredImageUrl && <><img className="restaurant-featured-preview" src={restaurant.featuredImageUrl} alt="Featured restaurant preview" /><button type="button" className="button button-quiet" onClick={() => setRestaurant({ ...restaurant, featuredImageUrl: '' })}>Remove featured image</button></>}
+      {processingImage && <p className="muted" role="status">Preparing image...</p>}
+      <button className="button button-secondary" disabled={processingImage}>{processingImage ? 'Preparing image...' : 'Save restaurant details'}</button>
     </form>
     <form className="panel form-grid" onSubmit={saveItem}><h2>{editingId ? 'Edit menu item' : 'Add a menu item'}</h2>
       <label>Food name<input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
       <label>Description<input value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></label>
       <label>Price (PHP)<input type="number" min="0.01" step="0.01" required value={form.price} onChange={e => setForm({ ...form, price: e.target.value })} /></label>
-      <label>Upload food photo<input type="file" accept="image/*" onChange={e => chooseImage(e.target.files?.[0])} /></label>
+      <label>Upload food photo<input type="file" accept="image/*" disabled={processingImage} onChange={e => chooseImage(e.target.files?.[0])} /></label>
       <label>Or paste an image URL <span className="optional">Optional</span><input type="url" value={form.imageUrl.startsWith('data:') ? '' : form.imageUrl} onChange={e => setForm({ ...form, imageUrl: e.target.value })} placeholder="https://…" /></label>
       {form.imageUrl && <img className="menu-photo-preview" src={form.imageUrl} alt="Menu item preview" />}
-      <button className="button button-primary" disabled={busy}>{busy ? 'Saving…' : editingId ? 'Save menu item' : 'Add menu item'}</button>
+      <button className="button button-primary" disabled={busy || processingImage}>{processingImage ? 'Preparing image...' : busy ? 'Saving…' : editingId ? 'Save menu item' : 'Add menu item'}</button>
       {editingId && <button type="button" className="button button-quiet" onClick={() => { setEditingId(''); setForm(emptyItem) }}>Cancel editing</button>}
     </form>
     <section className="reservation-list">{items.map(item => <article className="panel reservation-card menu-owner-card" key={item.id}>

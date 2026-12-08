@@ -7,6 +7,7 @@ import edu.cit.dingding.tabletap.floorplan.service.FloorPlanService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -55,5 +56,11 @@ public class FloorPlanController {
     @PutMapping("/{id}")
     public FloorPlanResponse update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody FloorPlanRequest request) {
         return FloorPlanResponse.from(floorPlanService.update(id, request, UUID.fromString(jwt.getSubject())));
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        floorPlanService.delete(id, UUID.fromString(jwt.getSubject()));
     }
 }

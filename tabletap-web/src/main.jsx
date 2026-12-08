@@ -18,6 +18,7 @@ import OwnerMenuPage from './pages/OwnerMenuPage'
 import ReportsPage from './pages/ReportsPage'
 import RestaurantApplicationsPage from './pages/RestaurantApplicationsPage'
 import RestaurantsPage from './pages/RestaurantsPage'
+import RestaurantDetailPage from './pages/RestaurantDetailPage'
 import VerifyEmailPage from './pages/VerifyEmailPage'
 import './styles.css'
 
@@ -28,7 +29,7 @@ function HomeRedirect() {
 }
 
 function AppLayout() {
-  return <><Navbar /><Outlet /></>
+  return <div className="app-shell"><Navbar /><Outlet /><footer className="site-footer"><span className="footer-brand">TableTap</span><span>Restaurant reservations, thoughtfully managed.</span><span>© {new Date().getFullYear()} TableTap</span></footer></div>
 }
 
 function StaffOrOwner({ children }) {
@@ -51,7 +52,7 @@ function AppRoutes() {
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/application-status" element={<RestaurantApplicationsPage />} />
           <Route element={<ProtectedRoute role="ADMIN" />}><Route path="/admin" element={<RestaurantApplicationsPage admin />} /></Route>
-          <Route element={<ProtectedRoute role="DINER" />}><Route path="/restaurants" element={<RestaurantsPage />} /><Route path="/reserve" element={<ReservePage />} /><Route path="/reservations" element={<ReservationsPage />} /></Route>
+          <Route element={<ProtectedRoute role="DINER" />}><Route path="/restaurants" element={<RestaurantsPage />} /><Route path="/restaurants/:restaurantId" element={<RestaurantDetailPage />} /><Route path="/reserve" element={<ReservePage />} /><Route path="/reservations" element={<ReservationsPage />} /></Route>
           <Route path="/today" element={<StaffOrOwner><TodayPage /></StaffOrOwner>} />
           <Route element={<ProtectedRoute role="OWNER" />}><Route path="/floor-plan" element={<OwnerFloorPlanPage />} /><Route path="/tables" element={<TablesPage />} /><Route path="/menu" element={<OwnerMenuPage />} /><Route path="/reports" element={<ReportsPage />} /></Route>
           <Route element={<ProtectedRoute role="DINER" />}><Route path="/diner" element={<DashboardPage role="DINER" />} /></Route>

@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @RestController
 @RequestMapping("/api/payments")
@@ -20,10 +21,16 @@ public class PaymentReturnController {
     }
 
     @GetMapping("/return")
-    public ResponseEntity<Void> paymentReturn(@RequestParam(required = false) String status) {
+    public ResponseEntity<Void> paymentReturn(@RequestParam(required = false) String status,
+            @RequestParam(required = false) String reservationId) {
         String paymentStatus = "success".equals(status) ? "success" : "failed";
         String baseUrl = frontendUrl.replaceAll("/+$", "");
-        URI redirectUri = URI.create(baseUrl + "/reservations?payment=" + paymentStatus);
+        UriComponentsBuilder redirect = UriComponentsBuilder.fromUriString(baseUrl + "/reservations")
+                .queryParam("payment", paymentStatus);
+        if ("success".equals(paymentStatus) && reservationId != null) {
+            redirect.queryParam("reservationId", reservationId);
+        }
+        URI redirectUri = redirect.build().encode().toUri();
         return ResponseEntity.status(HttpStatus.FOUND).location(redirectUri).build();
     }
 }

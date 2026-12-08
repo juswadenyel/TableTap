@@ -5,7 +5,6 @@ import edu.cit.dingding.tabletap.reservation.model.ReservationStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.data.jpa.repository.Query;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -18,6 +17,9 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID> 
             @Param("statuses") List<ReservationStatus> statuses, @Param("excludeId") UUID excludeId);
     List<Reservation> findByUserUserIdOrderByReservationDateDescStartTimeDesc(UUID userId);
     List<Reservation> findByReservationDateOrderByStartTimeAsc(LocalDate date);
+    @Query("select r from Reservation r where r.reservationDate = :date and r.table.floorPlan.restaurant.owner.userId = :ownerId order by r.startTime asc")
+    List<Reservation> findByReservationDateAndRestaurantOwnerOrderByStartTimeAsc(@Param("date") LocalDate date,
+            @Param("ownerId") UUID ownerId);
     List<Reservation> findByUserUserIdAndStatusAndReservationDateGreaterThanEqual(UUID userId, ReservationStatus status, LocalDate date);
     long countByReservationDateAndStatusIn(LocalDate date, List<ReservationStatus> statuses);
     long countByUserUserIdAndStatusAndReservationDateGreaterThanEqual(UUID userId, ReservationStatus status, LocalDate date);
@@ -26,7 +28,7 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID> 
                                @Param("date") LocalDate date, @Param("time") LocalTime time);
     List<Reservation> findByReservationDateAndStatusIn(LocalDate date, List<ReservationStatus> statuses);
 
-    @Query("select r from Reservation r where r.status = :status and (r.ownerAccepted = true or r.ownerAccepted is null) and (r.reservationDate < :date or (r.reservationDate = :date and r.startTime <= :time))")
+    @Query("select r from Reservation r where r.status = :status and (r.reservationDate < :date or (r.reservationDate = :date and r.startTime <= :time))")
     List<Reservation> findNoShowCandidates(@Param("status") ReservationStatus status, @Param("date") LocalDate date, @Param("time") LocalTime time);
 
     @Query("select count(r) > 0 from Reservation r where r.table.tableId = :tableId and r.status in :statuses and (r.reservationDate > :today or (r.reservationDate = :today and r.startTime > :now))")

@@ -3,10 +3,14 @@ package edu.cit.dingding.tabletap.payment.service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.core.JacksonException;
+import edu.cit.dingding.tabletap.notification.model.NotificationType;
+import edu.cit.dingding.tabletap.notification.service.ReservationEvent;
 import edu.cit.dingding.tabletap.payment.model.Payment;
 import edu.cit.dingding.tabletap.payment.model.PaymentStatus;
 import edu.cit.dingding.tabletap.payment.repository.PaymentRepository;
 import edu.cit.dingding.tabletap.reservation.model.Reservation;
+import edu.cit.dingding.tabletap.reservation.model.ReservationStatus;
+import org.springframework.context.ApplicationEventPublisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,15 +33,18 @@ public class PaymentService {
     private final PaymentRepository payments;
     private final XenditPaymentGateway gateway;
     private final ObjectMapper mapper;
+    private final ApplicationEventPublisher events;
     private final BigDecimal depositAmount;
     private final String callbackToken;
 
     public PaymentService(PaymentRepository payments, XenditPaymentGateway gateway, ObjectMapper mapper,
+            ApplicationEventPublisher events,
             @Value("${app.payment.deposit-amount:500.00}") BigDecimal depositAmount,
             @Value("${xendit.callback-token:}") String callbackToken) {
         this.payments = payments;
         this.gateway = gateway;
         this.mapper = mapper;
+        this.events = events;
         this.depositAmount = depositAmount;
         this.callbackToken = callbackToken;
     }
@@ -50,7 +57,8 @@ public class PaymentService {
         payment = payments.save(payment);
         payment.setGatewayReference(payment.getPaymentId().toString());
         try {
-            CheckoutSession checkout = gateway.createCheckout(depositAmount, payment.getPaymentId());
+            CheckoutSession checkout = gateway.createCheckout(depositAmount, payment.getPaymentId(),
+                    reservation.getReservationId());
             payment.setGatewayReference(checkout.id());
             payment.setCheckoutSessionId(checkout.id());
             payment.setCheckoutUrl(checkout.url());
@@ -85,7 +93,15 @@ public class PaymentService {
             if (target == PaymentStatus.PAID && payment.getStatus() == PaymentStatus.PAID) return;
 
             payment.setStatus(target);
-            if (target == PaymentStatus.PAID) payment.setPaidAt(LocalDateTime.now());
+            if (target == PaymentStatus.PAID) {
+                payment.setPaidAt(LocalDateTime.now());
+                Reservation reservation = payment.getReservation();
+                if (reservation.getStatus() == ReservationStatus.PENDING_PAYMENT) {
+                    reservation.setStatus(ReservationStatus.BOOKED);
+                    reservation.setUpdatedAt(LocalDateTime.now());
+                    events.publishEvent(new ReservationEvent(reservation.getReservationId(), NotificationType.CONFIRMATION));
+                }
+            }
             payments.save(payment);
         } catch (JacksonException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Malformed Xendit webhook payload");

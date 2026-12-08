@@ -28,8 +28,6 @@ public class Reservation {
     @Column(nullable = false) private int partySize;
     @Enumerated(EnumType.STRING) @Column(nullable = false)
     private ReservationStatus status = ReservationStatus.BOOKED;
-    // Nullable for existing rows: null is treated as previously confirmed.
-    @Column(name = "owner_accepted") private Boolean ownerAccepted = true;
     @Column(nullable = false) private LocalDateTime createdAt = LocalDateTime.now();
     @Column(nullable = false) private LocalDateTime updatedAt = LocalDateTime.now();
 }
