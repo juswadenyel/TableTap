@@ -20,6 +20,7 @@ import RestaurantApplicationsPage from './pages/RestaurantApplicationsPage'
 import RestaurantsPage from './pages/RestaurantsPage'
 import RestaurantDetailPage from './pages/RestaurantDetailPage'
 import VerifyEmailPage from './pages/VerifyEmailPage'
+import PaymentResultPage from './pages/PaymentResultPage'
 import './styles.css'
 
 function HomeRedirect() {
@@ -44,6 +45,7 @@ function AppRoutes() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route path="/payment/result" element={<PaymentResultPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route element={<ProtectedRoute />}>

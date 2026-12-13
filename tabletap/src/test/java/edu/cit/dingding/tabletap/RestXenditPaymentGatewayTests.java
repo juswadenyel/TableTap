@@ -42,10 +42,10 @@ class RestXenditPaymentGatewayTests {
                           "currency": "PHP",
                           "country": "PH",
                           "capture_method": "AUTOMATIC",
-                          "success_return_url": "https://tabletap.example/reservations?payment=success",
-                          "cancel_return_url": "https://tabletap.example/reservations?payment=failed"
+                          "success_return_url": "https://tabletap.example/reservations?payment=success&reference_id=%s",
+                          "cancel_return_url": "https://tabletap.example/reservations?payment=failed&reference_id=%s"
                         }
-                        """.formatted(paymentId), false))
+                        """.formatted(paymentId, paymentId, paymentId), false))
                 .andRespond(withSuccess("""
                         {
                           "payment_session_id": "ps_test",
@@ -60,6 +60,37 @@ class RestXenditPaymentGatewayTests {
 
         assertEquals("ps_test", checkout.id());
         assertEquals("https://checkout.xendit.co/test", checkout.url());
+        server.verify();
+    }
+
+    @Test
+    void fetchesPaymentSessionStatusUsingStoredSessionIdAndBasicAuth() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        String basicAuth = "Basic " + Base64.getEncoder()
+                .encodeToString("test-secret:".getBytes(StandardCharsets.UTF_8));
+
+        server.expect(requestTo("https://api.xendit.co/sessions/ps_test"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("Authorization", basicAuth))
+                .andRespond(withSuccess("""
+                        {
+                          "reference_id": "payment-reference",
+                          "status": "COMPLETED",
+                          "currency": "PHP",
+                          "amount": 500.00
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        RestXenditPaymentGateway gateway = new RestXenditPaymentGateway(builder, new ObjectMapper(),
+                "test-secret", "https://tabletap.example/return?status=success",
+                "https://tabletap.example/return?status=failed");
+        var session = gateway.fetchPaymentSession("ps_test");
+
+        assertEquals("payment-reference", session.referenceId());
+        assertEquals("COMPLETED", session.status());
+        assertEquals("PHP", session.currency());
+        assertEquals(0, new BigDecimal("500.00").compareTo(session.amount()));
         server.verify();
     }
 }

@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
@@ -45,8 +46,8 @@ public class RestXenditPaymentGateway implements XenditPaymentGateway {
         request.put("country", "PH");
         request.put("capture_method", "AUTOMATIC");
         request.put("description", "TableTap reservation deposit");
-        request.put("success_return_url", successUrl);
-        request.put("cancel_return_url", failureUrl);
+        request.put("success_return_url", returnUrl(successUrl, reference));
+        request.put("cancel_return_url", returnUrl(failureUrl, reference));
 
         String response = client.post()
                 .uri("/sessions")
@@ -70,5 +71,47 @@ public class RestXenditPaymentGateway implements XenditPaymentGateway {
             throw new IllegalStateException("Xendit response omitted the session ID or payment link");
         }
         return new CheckoutSession(sessionId, checkoutUrl);
+    }
+
+    @Override
+    public XenditPaymentSession fetchPaymentSession(String sessionId) {
+        if (secretKey.isBlank()) throw new IllegalStateException("Xendit secret key is not configured");
+
+        String response = client.get()
+                .uri("/sessions/{sessionId}", sessionId)
+                .headers(headers -> headers.setBasicAuth(secretKey, ""))
+                .retrieve()
+                .body(String.class);
+        if (response == null || response.isBlank()) {
+            throw new IllegalStateException("Xendit returned an empty payment session response");
+        }
+
+        JsonNode root;
+        try {
+            root = mapper.readTree(response);
+        } catch (JacksonException exception) {
+            throw new IllegalStateException("Could not parse Xendit payment session response", exception);
+        }
+        JsonNode amountNode = root.path("amount");
+        BigDecimal amount = null;
+        if (!amountNode.isMissingNode() && !amountNode.isNull()) {
+            try {
+                amount = new BigDecimal(amountNode.asText());
+            } catch (NumberFormatException exception) {
+                throw new IllegalStateException("Xendit payment session returned an invalid amount", exception);
+            }
+        }
+        return new XenditPaymentSession(
+                root.path("reference_id").asText(""),
+                root.path("status").asText(""),
+                root.path("currency").asText(""),
+                amount);
+    }
+
+    private String returnUrl(String url, UUID reference) {
+        return UriComponentsBuilder.fromUriString(url)
+                .replaceQueryParam("reference_id", reference.toString())
+                .build()
+                .toUriString();
     }
 }

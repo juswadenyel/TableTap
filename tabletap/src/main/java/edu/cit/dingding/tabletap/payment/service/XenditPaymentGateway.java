@@ -5,4 +5,5 @@ import java.util.UUID;
 
 public interface XenditPaymentGateway {
     CheckoutSession createCheckout(BigDecimal amount, UUID reference);
+    XenditPaymentSession fetchPaymentSession(String sessionId);
 }

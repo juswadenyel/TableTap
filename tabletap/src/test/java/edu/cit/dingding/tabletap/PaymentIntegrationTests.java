@@ -10,6 +10,10 @@ import edu.cit.dingding.tabletap.payment.model.PaymentStatus;
 import edu.cit.dingding.tabletap.payment.repository.PaymentRepository;
 import edu.cit.dingding.tabletap.payment.service.CheckoutSession;
 import edu.cit.dingding.tabletap.payment.service.XenditPaymentGateway;
+import edu.cit.dingding.tabletap.payment.service.XenditPaymentSession;
+import edu.cit.dingding.tabletap.notification.service.ResendClient;
+import edu.cit.dingding.tabletap.restaurant.model.Restaurant;
+import edu.cit.dingding.tabletap.restaurant.repository.RestaurantRepository;
 import edu.cit.dingding.tabletap.reservation.repository.ReservationRepository;
 import edu.cit.dingding.tabletap.auth.service.TokenService;
 import edu.cit.dingding.tabletap.user.service.UserService;
@@ -27,6 +31,7 @@ import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 
 import java.nio.charset.StandardCharsets;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -35,7 +40,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -43,7 +50,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.payment.enabled=true",
         "xendit.secret-key=test-xendit-key",
         "xendit.callback-token=test-callback-token",
-        "app.resend.api-key="
+        "app.resend.api-key=test-resend-key"
 })
 @AutoConfigureMockMvc
 class PaymentIntegrationTests {
@@ -54,21 +61,33 @@ class PaymentIntegrationTests {
     @Autowired private RestaurantTableRepository tables;
     @Autowired private PaymentRepository payments;
     @Autowired private ReservationRepository reservations;
+    @Autowired private RestaurantRepository restaurants;
     @MockitoBean private XenditPaymentGateway gateway;
+    @MockitoBean private ResendClient resend;
     private String token;
     private UUID tableId;
+    private String restaurantName;
+    private String tableNumber;
 
     @BeforeEach
     void setup() {
         String suffix = UUID.randomUUID().toString();
         var diner = users.registerDiner("Payment Test", "payment-" + suffix + "@example.com", "1234567", "password123");
         token = tokens.createToken(diner);
+        Restaurant restaurant = new Restaurant();
+        restaurant.setOwner(diner);
+        restaurantName = "Payment Restaurant " + suffix;
+        restaurant.setName(restaurantName);
+        restaurant.setAddress("Payment Test Address");
+        restaurant = restaurants.save(restaurant);
         FloorPlan plan = new FloorPlan();
         plan.setName("Payment floor " + suffix);
+        plan.setRestaurant(restaurant);
         plans.save(plan);
         RestaurantTable table = new RestaurantTable();
         table.setFloorPlan(plan);
-        table.setTableNumber("P-" + suffix.substring(0, 5));
+        tableNumber = "P-" + suffix.substring(0, 5);
+        table.setTableNumber(tableNumber);
         table.setCapacity(4);
         tables.save(table);
         tableId = table.getTableId();
@@ -81,6 +100,18 @@ class PaymentIntegrationTests {
         assertEquals(PaymentStatus.PENDING, payment.getStatus());
         assertEquals("ps_test", payment.getGatewayReference());
         assertEquals("https://checkout.example/test", payment.getCheckoutUrl());
+    }
+
+    @Test
+    void paymentReturnRedirectsToPublicFrontendResultForSuccessAndFailure() throws Exception {
+        mvc.perform(get("/api/payments/return").param("status", "success"))
+                .andExpect(status().isFound())
+                .andExpect(header().string(HttpHeaders.LOCATION,
+                        "http://localhost:5173/payment/result?status=success"));
+        mvc.perform(get("/api/payments/return").param("status", "failed"))
+                .andExpect(status().isFound())
+                .andExpect(header().string(HttpHeaders.LOCATION,
+                        "http://localhost:5173/payment/result?status=failed"));
     }
 
     @Test
@@ -105,10 +136,90 @@ class PaymentIntegrationTests {
         Payment paid = payments.findById(payment.getPaymentId()).orElseThrow();
         assertEquals(PaymentStatus.PAID, paid.getStatus());
         assertNotNull(paid.getPaidAt());
+        assertEquals(Boolean.TRUE, reservations.findById(payment.getReservation().getReservationId())
+                .orElseThrow().getOwnerAccepted());
 
         mvc.perform(webhook(sessionWebhook("payment_session.expired", "EXPIRED", payment, "500.00")))
                 .andExpect(status().isOk());
         assertEquals(PaymentStatus.PAID, payments.findById(payment.getPaymentId()).orElseThrow().getStatus());
+    }
+
+    @Test
+    void settledWebhookIsIdempotentAndConfirmsReservation() throws Exception {
+        Payment payment = book(true);
+        String settled = sessionWebhook("payment.settled", "SETTLED", payment, "500.00");
+
+        mvc.perform(webhook(settled)).andExpect(status().isOk());
+        var firstPaidAt = payments.findById(payment.getPaymentId()).orElseThrow().getPaidAt();
+        mvc.perform(webhook(settled)).andExpect(status().isOk());
+
+        assertEquals(PaymentStatus.PAID, payments.findById(payment.getPaymentId()).orElseThrow().getStatus());
+        assertEquals(firstPaidAt, payments.findById(payment.getPaymentId()).orElseThrow().getPaidAt());
+        assertEquals(Boolean.TRUE, reservations.findById(payment.getReservation().getReservationId())
+                .orElseThrow().getOwnerAccepted());
+    }
+
+    @Test
+    void returnFallbackFetchesSessionStatusAndRedirectsUsingVerifiedResult() throws Exception {
+        Payment payment = book(true);
+        when(gateway.fetchPaymentSession("ps_test")).thenReturn(new XenditPaymentSession(
+                payment.getPaymentId().toString(), "COMPLETED", "PHP", new BigDecimal("500.00")));
+
+        mvc.perform(get("/api/payments/return")
+                        .param("status", "failed")
+                        .param("reference_id", payment.getPaymentId().toString()))
+                .andExpect(status().isFound())
+                .andExpect(header().string(HttpHeaders.LOCATION,
+                        "http://localhost:5173/payment/result?status=success"));
+        mvc.perform(webhook(sessionWebhook("payment_session.completed", "COMPLETED", payment, "500.00")))
+                .andExpect(status().isOk());
+
+        assertEquals(PaymentStatus.PAID, payments.findById(payment.getPaymentId()).orElseThrow().getStatus());
+        assertEquals(Boolean.TRUE, reservations.findById(payment.getReservation().getReservationId())
+                .orElseThrow().getOwnerAccepted());
+        org.mockito.ArgumentCaptor<String> emailBody = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(resend, org.mockito.Mockito.times(1)).send(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.eq("Deposit received, your reservation is confirmed"), emailBody.capture());
+        assertTrue(emailBody.getValue().contains(restaurantName));
+        assertTrue(emailBody.getValue().contains(payment.getReservation().getReservationDate().toString()));
+        assertTrue(emailBody.getValue().contains("18:00"));
+        assertTrue(emailBody.getValue().contains(tableNumber));
+        assertTrue(emailBody.getValue().contains("Guests: 2"));
+    }
+
+    @Test
+    void resendFailureDoesNotUndoPaidStatus() throws Exception {
+        Payment payment = book(true);
+        org.mockito.Mockito.doThrow(HttpServerErrorException.create(
+                        HttpStatus.BAD_GATEWAY, "Bad Gateway", HttpHeaders.EMPTY,
+                        "{\"error\":\"Resend unavailable\"}".getBytes(StandardCharsets.UTF_8),
+                        StandardCharsets.UTF_8))
+                .when(resend).send(org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.eq("Deposit received, your reservation is confirmed"),
+                        org.mockito.ArgumentMatchers.anyString());
+
+        mvc.perform(webhook(sessionWebhook("payment_session.completed", "COMPLETED", payment, "500.00")))
+                .andExpect(status().isOk());
+
+        assertEquals(PaymentStatus.PAID, payments.findById(payment.getPaymentId()).orElseThrow().getStatus());
+        assertEquals(Boolean.TRUE, reservations.findById(payment.getReservation().getReservationId())
+                .orElseThrow().getOwnerAccepted());
+    }
+
+    @Test
+    void returnFallbackFailureStillRedirectsToFrontend() throws Exception {
+        Payment payment = book(true);
+        when(gateway.fetchPaymentSession("ps_test"))
+                .thenThrow(new ResourceAccessException("network unavailable"));
+
+        mvc.perform(get("/api/payments/return")
+                        .param("status", "failed")
+                        .param("reference_id", payment.getPaymentId().toString()))
+                .andExpect(status().isFound())
+                .andExpect(header().string(HttpHeaders.LOCATION,
+                        "http://localhost:5173/payment/result?status=failed"));
+
+        assertEquals(PaymentStatus.PENDING, payments.findById(payment.getPaymentId()).orElseThrow().getStatus());
     }
 
     @Test

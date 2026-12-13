@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.web.client.RestClientResponseException;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -40,6 +41,48 @@ public class NotificationService {
         catch (Exception exception) { log.error("Could not process reservation notification for {} ({})", event.reservationId(), event.type(), exception); }
     }
 
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void afterDepositReceived(DepositReceivedEvent event) {
+        try { self.getObject().sendDepositReceived(event.reservationId()); }
+        catch (Exception exception) {
+            log.error("Deposit email failed status=unavailable body={}", exception.getMessage(), exception);
+        }
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void sendDepositReceived(UUID reservationId) {
+        Reservation reservation = reservations.findById(reservationId).orElse(null);
+        if (reservation == null) {
+            log.error("Deposit email failed status=not_found body=Reservation {} was not found", reservationId);
+            return;
+        }
+
+        String recipient = reservation.getUser().getEmail();
+        String restaurantName = reservation.getTable().getFloorPlan().getRestaurant() == null
+                ? "Restaurant name unavailable"
+                : escape(reservation.getTable().getFloorPlan().getRestaurant().getName());
+        String subject = "Deposit received, your reservation is confirmed";
+        String body = "<p>Hello " + escape(reservation.getUser().getFullName())
+                + ",</p><p>Deposit received, your reservation is confirmed.</p>"
+                + "<p>Restaurant: " + restaurantName
+                + "<br>Date: " + reservation.getReservationDate()
+                + "<br>Time: " + reservation.getStartTime()
+                + "<br>Table: " + escape(reservation.getTable().getTableNumber())
+                + "<br>Guests: " + reservation.getPartySize() + "</p>";
+
+        log.info("Sending email to {}", recipient);
+        try {
+            if (apiKey.isBlank()) throw new IllegalStateException("Resend API key is not configured");
+            resend.send(recipient, subject, body);
+            log.info("Email sent");
+        } catch (RestClientResponseException exception) {
+            log.error("Email send failed status={} body={}",
+                    exception.getStatusCode().value(), exception.getResponseBodyAsString());
+        } catch (Exception exception) {
+            log.error("Email send failed status=unavailable body={}", exception.getMessage());
+        }
+    }
+
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void send(UUID reservationId, NotificationType type) {
         if (type == NotificationType.REMINDER && notifications.existsByReservationReservationIdAndType(reservationId, type)) return;
@@ -49,7 +92,13 @@ public class NotificationService {
             boolean pendingAcceptance = reservation.getStatus() == edu.cit.dingding.tabletap.reservation.model.ReservationStatus.BOOKED && Boolean.FALSE.equals(reservation.getOwnerAccepted());
             String subject = type == NotificationType.CONFIRMATION && pendingAcceptance ? "TableTap reservation request received" : switch (type) { case CONFIRMATION -> "TableTap reservation confirmation"; case CHANGE_NOTICE -> "Your TableTap reservation changed"; case REMINDER -> "Your TableTap reservation is coming up"; };
             String statusMessage = pendingAcceptance ? "is waiting for the restaurant to accept your request" : "is " + reservation.getStatus().name().toLowerCase().replace('_', ' ');
-            String body = "<p>Hello " + escape(reservation.getUser().getFullName()) + ",</p><p>Your reservation for " + reservation.getReservationDate() + " at " + reservation.getStartTime() + " at table " + escape(reservation.getTable().getTableNumber()) + " " + statusMessage + ".</p>";
+            String restaurantName = reservation.getTable().getFloorPlan().getRestaurant() == null
+                    ? "Restaurant name unavailable"
+                    : escape(reservation.getTable().getFloorPlan().getRestaurant().getName());
+            String body = "<p>Hello " + escape(reservation.getUser().getFullName())
+                    + ",</p><p>Your reservation at " + restaurantName + " for " + reservation.getPartySize()
+                    + " guests on " + reservation.getReservationDate() + " at " + reservation.getStartTime()
+                    + " at table " + escape(reservation.getTable().getTableNumber()) + " " + statusMessage + ".</p>";
             if (apiKey.isBlank()) {
                 if (environment.acceptsProfiles(org.springframework.core.env.Profiles.of("dev"))) {
                     log.info("Development reservation email to {}: {} — {}", reservation.getUser().getEmail(), subject, body);
